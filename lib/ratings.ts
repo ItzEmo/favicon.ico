@@ -45,6 +45,17 @@ export async function getUserRatings(userId: string, trackIds: string[]): Promis
   return Object.fromEntries(rows.map((r) => [r.track_id, r.score]))
 }
 
+export async function getLeaderboardSnapshot(year: number, limit = 50): Promise<RankedArtist[]> {
+  const rows = (await sql`
+    select rank, artist, user_id, avg, reviews, points
+    from leaderboard_snapshots
+    where year = ${year}
+    order by rank
+    limit ${limit}
+  `) as { rank: number; artist: string; user_id: string | null; avg: number; reviews: number; points: number }[]
+  return rows.map(({ user_id, ...r }) => ({ userId: user_id, ...r }))
+}
+
 export async function getLeaderboard(limit = 50): Promise<RankedArtist[]> {
   const rows = (await sql`
     select
