@@ -36,7 +36,13 @@ type DjAudioContextValue = {
   registerFullPlayer: () => () => void
   putOnAir: (trackId: string) => Promise<void>
   markPlayed: () => Promise<void>
+  markers: number[]
+  addMarker: () => void
+  removeMarker: (time: number) => void
+  jumpTo: (time: number) => void
 }
+
+const MARKER_MIN_GAP_SECONDS = 1
 
 const DjAudioContext = createContext<DjAudioContextValue | null>(null)
 
@@ -128,6 +134,36 @@ export function DjAudioProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  const [markersByTrack, setMarkersByTrack] = useState<Record<string, number[]>>({})
+  const markers = useMemo(() => (trackId ? (markersByTrack[trackId] ?? []) : []), [markersByTrack, trackId])
+
+  const addMarker = useCallback(() => {
+    const el = audioRef.current
+    if (!el || !trackId) return
+    const time = Math.round(el.currentTime * 10) / 10
+    setMarkersByTrack((prev) => {
+      const existing = prev[trackId] ?? []
+      if (existing.some((m) => Math.abs(m - time) < MARKER_MIN_GAP_SECONDS)) return prev
+      return { ...prev, [trackId]: [...existing, time].sort((a, b) => a - b) }
+    })
+  }, [trackId])
+
+  const removeMarker = useCallback(
+    (time: number) => {
+      if (!trackId) return
+      setMarkersByTrack((prev) => ({ ...prev, [trackId]: (prev[trackId] ?? []).filter((m) => m !== time) }))
+    },
+    [trackId],
+  )
+
+  const jumpTo = useCallback(
+    (time: number) => {
+      seek(time)
+      void audioRef.current?.play().catch(() => {})
+    },
+    [seek],
+  )
+
   const pauseFromPrompt = useCallback(() => {
     audioRef.current?.pause()
     setPreviewPrompt(false)
@@ -197,6 +233,10 @@ export function DjAudioProvider({ children }: { children: React.ReactNode }) {
     registerFullPlayer,
     putOnAir,
     markPlayed,
+    markers,
+    addMarker,
+    removeMarker,
+    jumpTo,
   }
 
   return (
