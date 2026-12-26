@@ -73,6 +73,34 @@ export async function removeTrack(trackId: string): Promise<void> {
   revalidatePath("/queue")
 }
 
+// Roll Call: remove a chosen set of waiting tracks (and their stored audio).
+// Only 'active' rows are touched, so the on-air track and History are safe
+// even if a stale selection includes them.
+export async function removeTracks(trackIds: string[]): Promise<number> {
+  await requireAdmin()
+  if (!Array.isArray(trackIds)) return 0
+  const ids = [
+    ...new Set(trackIds.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 200)),
+  ].slice(0, 500)
+  if (ids.length === 0) return 0
+  const rows = (await sql`
+    DELETE FROM submissions
+    WHERE status = 'active' AND track_id = ANY(${ids})
+    RETURNING audio_pathname
+  `) as { audio_pathname: string | null }[]
+  const pathnames = rows.flatMap((r) => (r.audio_pathname ? [r.audio_pathname] : []))
+  if (pathnames.length > 0) {
+    try {
+      await del(pathnames)
+    } catch (err) {
+      console.log("[v0] blob delete error:", (err as Error).message)
+    }
+  }
+  revalidatePath("/admin")
+  revalidatePath("/queue")
+  return rows.length
+}
+
 // Remove every waiting track (and its stored audio). The on-air track and
 // History are left alone.
 export async function clearQueue(): Promise<number> {

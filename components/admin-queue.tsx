@@ -38,6 +38,8 @@ import {
   Radio,
   Archive,
   Check,
+  ListChecks,
+  X,
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -48,6 +50,7 @@ import { sourceLabels, type QueueItem } from "@/components/track-types"
 import { type LineId } from "@/lib/lines"
 import {
   removeTrack,
+  removeTracks,
   moveTrack,
   reorderTrack,
   adminLogout,
@@ -96,12 +99,14 @@ function SortableTrackRow({
   id,
   title,
   highlight,
+  selected = false,
   disabled,
   children,
 }: {
   id: string
   title: string
   highlight: boolean
+  selected?: boolean
   disabled: boolean
   children: ReactNode
 }) {
@@ -112,8 +117,12 @@ function SortableTrackRow({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "relative flex items-center gap-3 rounded-xl border bg-card p-3 sm:p-4",
-        highlight ? "border-primary/60" : "border-border",
+        "relative flex items-center gap-3 rounded-xl border bg-card p-3 transition-colors sm:p-4",
+        selected
+          ? "border-destructive/70 bg-destructive/10"
+          : highlight
+            ? "border-primary/60"
+            : "border-border",
         isDragging && "z-10 border-primary shadow-lg shadow-primary/20 ring-2 ring-primary/40",
       )}
     >
@@ -218,6 +227,47 @@ export function AdminQueue({ archivedTrackIds = [] }: { archivedTrackIds?: strin
     }
   }
 
+  const [rollCall, setRollCall] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const selectedTracks = tracks.filter((t) => selected.has(t.trackId))
+  const allSelected = tracks.length > 0 && selectedTracks.length === tracks.length
+
+  function exitRollCall() {
+    setRollCall(false)
+    setSelected(new Set())
+  }
+
+  function toggleSelected(trackId: string) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(trackId)) next.delete(trackId)
+      else next.add(trackId)
+      return next
+    })
+  }
+
+  function toggleAll() {
+    setSelected(allSelected ? new Set() : new Set(tracks.map((t) => t.trackId)))
+  }
+
+  async function handleRemoveSelected() {
+    const ids = selectedTracks.map((t) => t.trackId)
+    if (ids.length === 0) return
+    const label = ids.length === 1 ? `"${selectedTracks[0].title}"` : `${ids.length} tracks`
+    if (!window.confirm(`Remove ${label} from the queue? This cannot be undone.`)) return
+    setBusyId("__bulk__")
+    try {
+      await removeTracks(ids)
+      setSelected(new Set())
+      await mutate()
+    } catch (err) {
+      console.log("[v0] bulk remove error:", (err as Error).message)
+      window.alert("Couldn't remove the selected tracks. Please try again.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   async function handleRemove(trackId: string, title: string) {
     if (!window.confirm(`Remove "${title}" from the queue? This cannot be undone.`)) return
     setBusyId(trackId)
@@ -240,6 +290,18 @@ export function AdminQueue({ archivedTrackIds = [] }: { archivedTrackIds?: strin
           </span>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={rollCall ? "secondary" : "outline"}
+            onClick={() => (rollCall ? exitRollCall() : setRollCall(true))}
+            disabled={tracks.length === 0 && !rollCall}
+            aria-pressed={rollCall}
+            className="rounded-full text-xs font-bold uppercase tracking-wider"
+          >
+            {rollCall ? <X className="size-4" aria-hidden="true" /> : <ListChecks className="size-4" aria-hidden="true" />}
+            {rollCall ? "Done" : "Roll Call"}
+          </Button>
           <Link
             href="/admin/player"
             className={cn(
@@ -328,6 +390,46 @@ export function AdminQueue({ archivedTrackIds = [] }: { archivedTrackIds?: strin
         </section>
       ) : null}
 
+      {rollCall && !isLoading && tracks.length > 0 ? (
+        <div
+          role="toolbar"
+          aria-label="Roll Call"
+          className="sticky top-20 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/50 bg-card/95 p-3 backdrop-blur"
+        >
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              ref={(el) => {
+                if (el) el.indeterminate = selectedTracks.length > 0 && !allSelected
+              }}
+              onChange={toggleAll}
+              disabled={busyId !== null}
+              className="size-4 cursor-pointer accent-destructive"
+            />
+            Select all
+          </label>
+          <span className="text-xs text-muted-foreground" aria-live="polite">
+            {selectedTracks.length} of {tracks.length} selected
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            onClick={handleRemoveSelected}
+            disabled={busyId !== null || selectedTracks.length === 0}
+            className="ml-auto rounded-full text-xs font-bold uppercase tracking-wider"
+          >
+            {busyId === "__bulk__" ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Trash2 className="size-4" aria-hidden="true" />
+            )}
+            Delete selected
+          </Button>
+        </div>
+      ) : null}
+
       {!isLoading && tracks.length > 0 ? (
         <h2 className="-mb-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">Up next</h2>
       ) : null}
@@ -372,8 +474,19 @@ export function AdminQueue({ archivedTrackIds = [] }: { archivedTrackIds?: strin
                 id={track.trackId}
                 title={track.title}
                 highlight={track.line === "skipplus"}
-                disabled={busyId !== null}
+                selected={rollCall && selected.has(track.trackId)}
+                disabled={busyId !== null || rollCall}
               >
+                {rollCall ? (
+                  <input
+                    type="checkbox"
+                    checked={selected.has(track.trackId)}
+                    onChange={() => toggleSelected(track.trackId)}
+                    disabled={busyId !== null}
+                    aria-label={`Select ${track.title}`}
+                    className="size-5 shrink-0 cursor-pointer accent-destructive"
+                  />
+                ) : null}
                 <div className="flex flex-col items-center gap-1">
                   <button
                     type="button"
