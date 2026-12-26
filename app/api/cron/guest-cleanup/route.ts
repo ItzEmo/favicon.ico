@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { purgePlayedHistory, purgePreviousYearRankings } from "@/lib/guest-cleanup"
+import { purgeOrphanMarkers } from "@/lib/track-markers"
 
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET
@@ -8,5 +9,6 @@ export async function GET(request: NextRequest) {
   }
   const deleted = await purgePlayedHistory()
   const rankings = await purgePreviousYearRankings()
-  return NextResponse.json({ deleted, rankings })
+  const markers = await purgeOrphanMarkers()
+  return NextResponse.json({ deleted, rankings, markers })
 }

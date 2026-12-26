@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import useSWR, { type KeyedMutator } from "swr"
 import type { QueueItem } from "@/components/track-types"
 import { finishAndPlayNext, playTrack } from "@/app/actions/admin"
+import { addTrackMarker, removeTrackMarker } from "@/app/actions/markers"
 import { PreviewPausePrompt } from "@/components/preview-pause-prompt"
 
 export const FREE_PREVIEW_SECONDS = 90
@@ -47,6 +48,13 @@ const MARKER_MIN_GAP_SECONDS = 1
 const DjAudioContext = createContext<DjAudioContextValue | null>(null)
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
+
+const markerFetcher = async (url: string): Promise<number[]> => {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error("Could not load markers")
+  const body = (await res.json()) as { markers?: number[] }
+  return body.markers ?? []
+}
 
 export function useDjAudio() {
   const ctx = useContext(DjAudioContext)
@@ -134,26 +142,34 @@ export function DjAudioProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  const [markersByTrack, setMarkersByTrack] = useState<Record<string, number[]>>({})
-  const markers = useMemo(() => (trackId ? (markersByTrack[trackId] ?? []) : []), [markersByTrack, trackId])
+  const { data: markerData, mutate: mutateMarkers } = useSWR<number[]>(
+    hasAudio && trackId ? `/api/host/markers?trackId=${encodeURIComponent(trackId)}` : null,
+    markerFetcher,
+  )
+  const markers = useMemo(() => markerData ?? [], [markerData])
 
   const addMarker = useCallback(() => {
     const el = audioRef.current
     if (!el || !trackId) return
     const time = Math.round(el.currentTime * 10) / 10
-    setMarkersByTrack((prev) => {
-      const existing = prev[trackId] ?? []
-      if (existing.some((m) => Math.abs(m - time) < MARKER_MIN_GAP_SECONDS)) return prev
-      return { ...prev, [trackId]: [...existing, time].sort((a, b) => a - b) }
-    })
-  }, [trackId])
+    if (markers.some((m) => Math.abs(m - time) < MARKER_MIN_GAP_SECONDS)) return
+    void mutateMarkers(() => addTrackMarker(trackId, time), {
+      optimisticData: [...markers, time].sort((a, b) => a - b),
+      rollbackOnError: true,
+      revalidate: false,
+    }).catch(() => {})
+  }, [trackId, markers, mutateMarkers])
 
   const removeMarker = useCallback(
     (time: number) => {
       if (!trackId) return
-      setMarkersByTrack((prev) => ({ ...prev, [trackId]: (prev[trackId] ?? []).filter((m) => m !== time) }))
+      void mutateMarkers(() => removeTrackMarker(trackId, time), {
+        optimisticData: markers.filter((m) => m !== time),
+        rollbackOnError: true,
+        revalidate: false,
+      }).catch(() => {})
     },
-    [trackId],
+    [trackId, markers, mutateMarkers],
   )
 
   const jumpTo = useCallback(
