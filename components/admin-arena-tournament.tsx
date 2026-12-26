@@ -94,7 +94,8 @@ export function AdminArenaTournament({ initial, origin }: { initial: State; orig
         </p>
       ) : null}
       {!t || t.status === "done" ? <CreateTournament run={run} hasPrevious={!!t} /> : null}
-      {t ? <TournamentPanel state={state} run={run} pending={pending} origin={origin} /> : null}
+      {t ? <TournamentPanel state={state} run={run} pending={pending} /> : null}
+      <OverlayLink origin={origin} />
     </div>
   )
 }
@@ -154,7 +155,7 @@ function CreateTournament({ run, hasPrevious }: { run: Run; hasPrevious: boolean
   )
 }
 
-function TournamentPanel({ state, run, pending, origin }: { state: State; run: Run; pending: boolean; origin: string }) {
+function TournamentPanel({ state, run, pending }: { state: State; run: Run; pending: boolean }) {
   const t = state.tournament!
   const [name, setName] = useState(t.name)
   const editable = t.status === "signups"
@@ -232,7 +233,6 @@ function TournamentPanel({ state, run, pending, origin }: { state: State; run: R
 
       <Entrants state={state} run={run} />
       <BracketControls state={state} run={run} pending={pending} />
-      <OverlayLink origin={origin} />
     </>
   )
 }
