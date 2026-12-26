@@ -57,14 +57,23 @@ type Bus = {
 
 function createBus(volume: number): Bus | null {
   const ac = getContext()
-  if (!ac || volume <= 0) return null
+  // A suspended context's clock is frozen, so anything scheduled now would
+  // fire late, out of sync with the animation, once audio unlocks.
+  if (!ac || volume <= 0 || ac.state !== "running") return null
   const sources: AudioScheduledSourceNode[] = []
   const out = ac.createGain()
   out.gain.value = Math.min(1, volume)
+  // The compressor can't catch the sharpest transients, so a fixed trim after
+  // it keeps the summed peaks under 0 dBFS instead of clipping on stream.
   const limiter = ac.createDynamicsCompressor()
-  limiter.threshold.value = -10
-  limiter.ratio.value = 8
-  out.connect(limiter).connect(ac.destination)
+  limiter.threshold.value = -12
+  limiter.knee.value = 0
+  limiter.ratio.value = 20
+  limiter.attack.value = 0.001
+  limiter.release.value = 0.15
+  const trim = ac.createGain()
+  trim.gain.value = 0.9
+  out.connect(limiter).connect(trim).connect(ac.destination)
 
   let stopped = false
   return {
