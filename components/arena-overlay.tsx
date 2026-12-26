@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 import { roundName, type ArenaCue, type ArenaState } from "@/lib/arena-types"
 import { ArenaBracket } from "@/components/arena-bracket"
 import { CUE_DURATION, ChampionScene, ClashScene, IntroScene, WinnerScene } from "@/components/arena-scenes"
-import { playClashSfx, primeArenaAudio } from "@/lib/arena-sfx"
+import { playArenaSfx, primeArenaAudio } from "@/lib/arena-sfx"
 
 export type OverlayView = "full" | "matchup" | "bracket"
 
@@ -43,11 +43,14 @@ export function ArenaOverlay({ view, volume = 0.8 }: { view: OverlayView; volume
     return () => clearTimeout(timer)
   }, [playing])
 
-  const clashKey = playing?.cue === "clash" ? playing.key : null
+  // Skip the sound when the overlay joins a cue partway through, since it would
+  // start from the top while the animation is already mid-way.
+  const sfxKey = playing && playing.ms >= CUE_DURATION[playing.cue] - 250 ? playing.key : null
+  const sfxCue = playing?.cue
   useEffect(() => {
-    if (!clashKey) return
-    return playClashSfx(volume)
-  }, [clashKey, volume])
+    if (!sfxKey || !sfxCue) return
+    return playArenaSfx(sfxCue, volume)
+  }, [sfxKey, sfxCue, volume])
 
   // OBS browser sources may autoplay audio; a normal browser tab only unlocks
   // audio after a click or key press on the page.

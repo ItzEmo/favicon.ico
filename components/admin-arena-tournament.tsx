@@ -563,7 +563,7 @@ function OverlayLink({ origin }: { origin: string }) {
           onChange={(e) => setSound(e.currentTarget.checked)}
           className="size-4 accent-primary"
         />
-        Clash sound effects
+        Battle sound effects
       </label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input readOnly value={url} aria-label="Arena overlay link" onFocus={(e) => e.currentTarget.select()} className={cn(field, "flex-1 font-mono")} />
@@ -588,7 +588,7 @@ function OverlayLink({ origin }: { origin: string }) {
       <p className="text-xs leading-relaxed text-muted-foreground">
         Add as a Browser Source at 1920 × 1080. Transparent background, updates about once a second. Starting the
         battles, going live and picking winners play the animations automatically. Turn on &quot;Control audio via
-        OBS&quot; on the source to mix the clash sounds; add <code className="font-mono">&amp;volume=50</code> to the link to
+        OBS&quot; on the source to mix the intro, clash, winner and champion sounds; add <code className="font-mono">&amp;volume=50</code> to the link to
         set their level (0–100).
       </p>
     </Card>
