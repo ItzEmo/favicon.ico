@@ -13,6 +13,8 @@ import {
   Rocket,
   Zap,
   ChevronsUp,
+  Bookmark,
+  X,
 } from "lucide-react"
 import { useEffect } from "react"
 import Link from "next/link"
@@ -78,6 +80,10 @@ export function DjPlayer({ showUpNext = true }: { showUpNext?: boolean }) {
     putOnAir,
     markPlayed,
     registerFullPlayer,
+    markers,
+    addMarker,
+    removeMarker,
+    jumpTo,
   } = useDjAudio()
 
   useEffect(() => registerFullPlayer(), [registerFullPlayer])
@@ -177,19 +183,77 @@ export function DjPlayer({ showUpNext = true }: { showUpNext?: boolean }) {
                 <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
                   {fmt(current)}
                 </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={limit || 0}
-                  step={0.1}
-                  value={Math.min(current, limit || 0)}
-                  onChange={(e) => seek(Number(e.target.value))}
-                  aria-label="Seek"
-                  className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-secondary accent-primary"
-                />
+                <div className="relative flex w-full items-center">
+                  <input
+                    type="range"
+                    min={0}
+                    max={limit || 0}
+                    step={0.1}
+                    value={Math.min(current, limit || 0)}
+                    onChange={(e) => seek(Number(e.target.value))}
+                    aria-label="Seek"
+                    aria-valuetext={`${fmt(current)} of ${fmt(limit)}`}
+                    className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-secondary accent-primary"
+                  />
+                  {limit > 0
+                    ? markers.map((m) => (
+                        <span
+                          key={m}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent"
+                          style={{ left: `${Math.min(100, (m / limit) * 100)}%` }}
+                        />
+                      ))
+                    : null}
+                </div>
                 <span className="w-10 shrink-0 text-xs tabular-nums text-muted-foreground">
                   {fmt(limit)}
                 </span>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={addMarker}
+                  disabled={!limit}
+                  className="rounded-full text-xs font-bold uppercase tracking-wider"
+                >
+                  <Bookmark className="size-3.5" aria-hidden="true" />
+                  Mark {fmt(current)}
+                </Button>
+                {markers.length === 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    Mark a moment to jump back to it later.
+                  </span>
+                ) : (
+                  <ul className="flex flex-wrap items-center gap-2" aria-label="Timestamp markers">
+                    {markers.map((m) => (
+                      <li
+                        key={m}
+                        className="flex items-center overflow-hidden rounded-full border border-accent/50 bg-accent/10"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => jumpTo(m)}
+                          aria-label={`Play from ${fmt(m)}`}
+                          className="flex items-center gap-1 py-1 pl-2.5 pr-1.5 text-xs font-semibold tabular-nums text-foreground transition-colors hover:bg-accent/20"
+                        >
+                          <Play className="size-3" aria-hidden="true" />
+                          {fmt(m)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeMarker(m)}
+                          aria-label={`Remove marker at ${fmt(m)}`}
+                          className="flex items-center py-1 pl-1 pr-2 text-muted-foreground transition-colors hover:bg-accent/20 hover:text-foreground"
+                        >
+                          <X className="size-3" aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div className="mt-5 flex items-center justify-center gap-6">

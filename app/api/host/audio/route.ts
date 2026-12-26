@@ -2,7 +2,11 @@ import { type NextRequest, NextResponse } from "next/server"
 import { get } from "@vercel/blob"
 import { isAdmin } from "@/lib/admin-auth"
 
-// Streams a private audio blob to the authenticated host only.
+const RANGE_PATTERN = /^bytes=\d*-\d*$/
+
+// Streams a private audio blob to the authenticated host only. Byte-range
+// requests are forwarded to Blob storage so the browser can seek and buffer
+// in chunks instead of holding one long download open.
 export async function GET(request: NextRequest) {
   if (!(await isAdmin())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -13,10 +17,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Missing pathname" }, { status: 400 })
   }
 
+  const rawRange = request.headers.get("range")
+  const range = rawRange && RANGE_PATTERN.test(rawRange) && rawRange !== "bytes=-" ? rawRange : null
+
   try {
     const result = await get(pathname, {
       access: "private",
-      ifNoneMatch: request.headers.get("if-none-match") ?? undefined,
+      ifNoneMatch: range ? undefined : (request.headers.get("if-none-match") ?? undefined),
+      headers: range ? { Range: range } : undefined,
     })
 
     if (!result) {
@@ -33,15 +41,29 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    return new NextResponse(result.stream, {
-      headers: {
-        "Content-Type": result.blob.contentType,
-        ETag: result.blob.etag,
-        "Cache-Control": "private, no-cache",
-      },
+    const headers = new Headers({
+      "Content-Type": result.blob.contentType,
+      ETag: result.blob.etag,
+      "Cache-Control": "private, no-cache",
+      "Accept-Ranges": "bytes",
     })
+
+    const contentLength = result.headers.get("content-length")
+    if (contentLength) headers.set("Content-Length", contentLength)
+
+    const contentRange = result.headers.get("content-range")
+    if (contentRange) {
+      headers.set("Content-Range", contentRange)
+      return new NextResponse(result.stream, { status: 206, headers })
+    }
+
+    return new NextResponse(result.stream, { status: 200, headers })
   } catch (error) {
-    console.log("[v0] audio stream error:", (error as Error).message)
+    const message = (error as Error).message
+    if (range && /416|range not satisfiable/i.test(message)) {
+      return new NextResponse(null, { status: 416, headers: { "Accept-Ranges": "bytes" } })
+    }
+    console.error("audio stream error:", message)
     return NextResponse.json({ error: "Failed to serve audio" }, { status: 500 })
   }
 }
