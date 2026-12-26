@@ -1,0 +1,461 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import type { PoolClient } from "pg"
+import { pool, sql } from "@/lib/db"
+import { requireAdmin } from "@/lib/admin-auth"
+import { getSubmitterIpHash } from "@/lib/submission-limit"
+import { firstRoundPairs, planBracket } from "@/lib/arena-bracket"
+import {
+  ARENA_SIZES,
+  minEntrants,
+  totalRounds,
+  type ArenaCue,
+  type ArenaResult,
+  type ArenaSeedMode,
+  type ArenaSide,
+} from "@/lib/arena-types"
+
+const MAX_NAME = 80
+const MAX_TITLE = 120
+const MAX_URL = 500
+const MAX_CONTACT = 120
+
+function clean(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : ""
+}
+
+function validId(value: unknown): number {
+  const n = Number(value)
+  if (!Number.isInteger(n) || n <= 0) throw new Error("Invalid id")
+  return n
+}
+
+function validUrl(value: unknown): string | null {
+  const raw = clean(value, MAX_URL)
+  if (!raw) return null
+  try {
+    const u = new URL(raw)
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null
+  } catch {
+    return null
+  }
+}
+
+function refresh() {
+  revalidatePath("/arena")
+  revalidatePath("/admin")
+}
+
+async function inTransaction<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect()
+  try {
+    await client.query("BEGIN")
+    const result = await fn(client)
+    await client.query("COMMIT")
+    return result
+  } catch (err) {
+    await client.query("ROLLBACK")
+    throw err
+  } finally {
+    client.release()
+  }
+}
+
+// ---------- Public ----------
+
+export async function signUpForArena(input: {
+  artistName: unknown
+  songTitle: unknown
+  songUrl: unknown
+  contact: unknown
+}): Promise<ArenaResult> {
+  const artistName = clean(input.artistName, MAX_NAME)
+  const songTitle = clean(input.songTitle, MAX_TITLE)
+  const contact = clean(input.contact, MAX_CONTACT) || null
+  const rawUrl = clean(input.songUrl, MAX_URL)
+  const songUrl = validUrl(rawUrl)
+  if (!artistName || !songTitle) return { ok: false, error: "Artist name and song title are required." }
+  if (rawUrl && !songUrl) return { ok: false, error: "That song link doesn't look right." }
+
+  const ipHash = await getSubmitterIpHash()
+
+  return inTransaction(async (c) => {
+    const { rows } = await c.query(
+      "SELECT id, size, signups_open, status FROM arena_tournaments ORDER BY id DESC LIMIT 1 FOR UPDATE",
+    )
+    const t = rows[0]
+    if (!t || !t.signups_open || t.status !== "signups") return { ok: false, error: "Sign-ups are closed right now." }
+
+    const { rows: countRows } = await c.query("SELECT count(*)::int AS n FROM arena_entrants WHERE tournament_id = $1", [
+      t.id,
+    ])
+    if (countRows[0].n >= t.size) return { ok: false, error: "The bracket is full." }
+
+    const { rows: dupes } = await c.query(
+      "SELECT 1 FROM arena_entrants WHERE tournament_id = $1 AND (lower(artist_name) = lower($2) OR ($3::text IS NOT NULL AND ip_hash = $3)) LIMIT 1",
+      [t.id, artistName, ipHash],
+    )
+    if (dupes.length) return { ok: false, error: "You're already signed up for this battle." }
+
+    await c.query(
+      `INSERT INTO arena_entrants (tournament_id, artist_name, song_title, song_url, contact, ip_hash, seed)
+       VALUES ($1, $2, $3, $4, $5, $6,
+         (SELECT coalesce(max(seed), 0) + 1 FROM arena_entrants WHERE tournament_id = $1))`,
+      [t.id, artistName, songTitle, songUrl, contact, ipHash],
+    )
+    refresh()
+    return { ok: true }
+  })
+}
+
+// ---------- Admin: setup ----------
+
+export async function createTournament(name: unknown, size: unknown): Promise<ArenaResult> {
+  await requireAdmin()
+  const n = Number(size)
+  if (!ARENA_SIZES.includes(n as (typeof ARENA_SIZES)[number])) return { ok: false, error: "Pick a bracket size." }
+  const title = clean(name, MAX_NAME) || "Arena Battles"
+  await sql`INSERT INTO arena_tournaments (name, size) VALUES (${title}, ${n})`
+  refresh()
+  return { ok: true }
+}
+
+export async function updateTournament(id: unknown, patch: { name?: unknown; size?: unknown }): Promise<ArenaResult> {
+  await requireAdmin()
+  const tid = validId(id)
+  const [t] = await sql`SELECT status FROM arena_tournaments WHERE id = ${tid}`
+  if (!t) return { ok: false, error: "Not found." }
+
+  if (patch.name !== undefined) {
+    const title = clean(patch.name, MAX_NAME)
+    if (!title) return { ok: false, error: "Name can't be empty." }
+    await sql`UPDATE arena_tournaments SET name = ${title} WHERE id = ${tid}`
+  }
+  if (patch.size !== undefined) {
+    const n = Number(patch.size)
+    if (!ARENA_SIZES.includes(n as (typeof ARENA_SIZES)[number])) return { ok: false, error: "Invalid size." }
+    if (t.status === "live" || t.status === "done") return { ok: false, error: "Battles already started." }
+    const [{ count }] = await sql`SELECT count(*)::int AS count FROM arena_entrants WHERE tournament_id = ${tid}`
+    if (count > n) return { ok: false, error: `Remove ${count - n} artist(s) first.` }
+    await sql.transaction([
+      sql`DELETE FROM arena_matches WHERE tournament_id = ${tid}`,
+      sql`UPDATE arena_tournaments SET size = ${n}, status = 'signups', live_match_id = NULL WHERE id = ${tid}`,
+    ])
+  }
+  refresh()
+  return { ok: true }
+}
+
+export async function setSignupsOpen(id: unknown, open: boolean): Promise<ArenaResult> {
+  await requireAdmin()
+  const tid = validId(id)
+  await sql`UPDATE arena_tournaments SET signups_open = ${open === true} WHERE id = ${tid} AND status = 'signups'`
+  refresh()
+  return { ok: true }
+}
+
+export async function deleteTournament(id: unknown): Promise<ArenaResult> {
+  await requireAdmin()
+  await sql`DELETE FROM arena_tournaments WHERE id = ${validId(id)}`
+  refresh()
+  return { ok: true }
+}
+
+export async function addEntrantAsAdmin(
+  id: unknown,
+  input: { artistName: unknown; songTitle: unknown; songUrl: unknown },
+): Promise<ArenaResult> {
+  await requireAdmin()
+  const tid = validId(id)
+  const artistName = clean(input.artistName, MAX_NAME)
+  const songTitle = clean(input.songTitle, MAX_TITLE)
+  if (!artistName || !songTitle) return { ok: false, error: "Artist and song are required." }
+  return inTransaction(async (c) => {
+    const { rows } = await c.query("SELECT size, status FROM arena_tournaments WHERE id = $1 FOR UPDATE", [tid])
+    if (!rows[0] || rows[0].status !== "signups") return { ok: false, error: "Reset the bracket to add artists." }
+    const { rows: n } = await c.query("SELECT count(*)::int AS n FROM arena_entrants WHERE tournament_id = $1", [tid])
+    if (n[0].n >= rows[0].size) return { ok: false, error: "The bracket is full. Raise the size first." }
+    const res = await c.query(
+      `INSERT INTO arena_entrants (tournament_id, artist_name, song_title, song_url, seed)
+       VALUES ($1, $2, $3, $4, (SELECT coalesce(max(seed), 0) + 1 FROM arena_entrants WHERE tournament_id = $1))
+       ON CONFLICT DO NOTHING`,
+      [tid, artistName, songTitle, validUrl(input.songUrl)],
+    )
+    if (!res.rowCount) return { ok: false, error: "That artist is already in." }
+    refresh()
+    return { ok: true }
+  })
+}
+
+export async function removeEntrant(entrantId: unknown): Promise<ArenaResult> {
+  await requireAdmin()
+  const eid = validId(entrantId)
+  const [row] = await sql`
+    SELECT t.status FROM arena_entrants e JOIN arena_tournaments t ON t.id = e.tournament_id WHERE e.id = ${eid}`
+  if (!row) return { ok: false, error: "Not found." }
+  if (row.status !== "signups") return { ok: false, error: "Reset the bracket before removing artists." }
+  await sql`DELETE FROM arena_entrants WHERE id = ${eid}`
+  refresh()
+  return { ok: true }
+}
+
+export async function moveEntrant(entrantId: unknown, direction: "up" | "down"): Promise<ArenaResult> {
+  await requireAdmin()
+  const eid = validId(entrantId)
+  return inTransaction(async (c) => {
+    const { rows } = await c.query(
+      `SELECT e.tournament_id, t.status FROM arena_entrants e JOIN arena_tournaments t ON t.id = e.tournament_id
+       WHERE e.id = $1 FOR UPDATE OF t`,
+      [eid],
+    )
+    if (!rows[0]) return { ok: false, error: "Not found." }
+    if (rows[0].status !== "signups") return { ok: false, error: "Reset the bracket to reorder seeds." }
+    const { rows: list } = await c.query(
+      "SELECT id FROM arena_entrants WHERE tournament_id = $1 ORDER BY seed NULLS LAST, created_at, id",
+      [rows[0].tournament_id],
+    )
+    const ids = list.map((r) => Number(r.id))
+    const i = ids.indexOf(eid)
+    const j = direction === "up" ? i - 1 : i + 1
+    if (j < 0 || j >= ids.length) return { ok: true }
+    ;[ids[i], ids[j]] = [ids[j], ids[i]]
+    await c.query(
+      "UPDATE arena_entrants e SET seed = v.seed FROM unnest($1::int[]) WITH ORDINALITY AS v(id, seed) WHERE e.id = v.id",
+      [ids],
+    )
+    refresh()
+    return { ok: true }
+  })
+}
+
+// ---------- Admin: bracket ----------
+
+export async function buildBracket(id: unknown, mode: ArenaSeedMode): Promise<ArenaResult> {
+  await requireAdmin()
+  const tid = validId(id)
+  if (!["seeded", "order", "random"].includes(mode)) return { ok: false, error: "Invalid seeding." }
+
+  return inTransaction(async (c) => {
+    const { rows } = await c.query("SELECT size, status FROM arena_tournaments WHERE id = $1 FOR UPDATE", [tid])
+    const t = rows[0]
+    if (!t) return { ok: false, error: "Not found." }
+    if (t.status === "live" || t.status === "done") return { ok: false, error: "Battles already started." }
+
+    const { rows: list } = await c.query(
+      "SELECT id FROM arena_entrants WHERE tournament_id = $1 ORDER BY seed NULLS LAST, created_at, id",
+      [tid],
+    )
+    let ids = list.map((r) => Number(r.id))
+    const size = Number(t.size)
+    if (ids.length < minEntrants(size))
+      return { ok: false, error: `A ${size}-artist bracket needs at least ${minEntrants(size)} artists.` }
+    if (ids.length > size) return { ok: false, error: "Too many artists for this size." }
+
+    if (mode === "random") {
+      ids = [...ids]
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[ids[i], ids[j]] = [ids[j], ids[i]]
+      }
+    }
+    const plan = planBracket(firstRoundPairs(ids, size, mode === "seeded" ? "seeded" : "order"))
+
+    await c.query("DELETE FROM arena_matches WHERE tournament_id = $1", [tid])
+    for (const m of plan) {
+      await c.query(
+        `INSERT INTO arena_matches (tournament_id, round, slot, a_entrant_id, b_entrant_id, winner_entrant_id, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [tid, m.round, m.slot, m.a, m.b, m.winner, m.status],
+      )
+    }
+    await c.query(
+      `UPDATE arena_tournaments SET status = 'seeded', signups_open = false, live_match_id = NULL,
+         champion_entrant_id = NULL, cue = NULL, cue_at = NULL WHERE id = $1`,
+      [tid],
+    )
+    refresh()
+    return { ok: true }
+  })
+}
+
+export async function swapBracketSlots(matchId: unknown, side: ArenaSide, otherMatchId: unknown, otherSide: ArenaSide) {
+  await requireAdmin()
+  const m1 = validId(matchId)
+  const m2 = validId(otherMatchId)
+  if (!["a", "b"].includes(side) || !["a", "b"].includes(otherSide)) return { ok: false, error: "Invalid side." }
+  return inTransaction(async (c) => {
+    const { rows } = await c.query(
+      `SELECT m.id, m.round, m.tournament_id, m.a_entrant_id, m.b_entrant_id, t.status FROM arena_matches m
+       JOIN arena_tournaments t ON t.id = m.tournament_id WHERE m.id = ANY($1::int[]) FOR UPDATE OF t`,
+      [[m1, m2]],
+    )
+    const a = rows.find((r) => r.id === m1)
+    const b = rows.find((r) => r.id === m2)
+    if (!a || !b || a.tournament_id !== b.tournament_id) return { ok: false, error: "Not found." }
+    if (a.status !== "seeded") return { ok: false, error: "You can only swap before the battles start." }
+    if (a.round !== 1 || b.round !== 1) return { ok: false, error: "Only first-round slots can be swapped." }
+    const col = (s: ArenaSide) => (s === "a" ? "a_entrant_id" : "b_entrant_id")
+    const va = a[col(side)]
+    const vb = b[col(otherSide)]
+    await c.query(`UPDATE arena_matches SET ${col(side)} = $1 WHERE id = $2`, [vb, m1])
+    await c.query(`UPDATE arena_matches SET ${col(otherSide)} = $1 WHERE id = $2`, [va, m2])
+    // Re-run byes so empty first-round slots still auto-advance correctly.
+    const { rows: first } = await c.query(
+      "SELECT slot, a_entrant_id, b_entrant_id FROM arena_matches WHERE tournament_id = $1 AND round = 1 ORDER BY slot",
+      [a.tournament_id],
+    )
+    let plan
+    try {
+      plan = planBracket(first.map((r) => [r.a_entrant_id, r.b_entrant_id] as [number | null, number | null]))
+    } catch {
+      throw new Error("That swap would leave a matchup empty.")
+    }
+    for (const m of plan) {
+      await c.query(
+        `UPDATE arena_matches SET a_entrant_id = $1, b_entrant_id = $2, winner_entrant_id = $3, status = $4
+         WHERE tournament_id = $5 AND round = $6 AND slot = $7`,
+        [m.a, m.b, m.winner, m.status, a.tournament_id, m.round, m.slot],
+      )
+    }
+    refresh()
+    return { ok: true }
+  })
+}
+
+export async function resetBracket(id: unknown): Promise<ArenaResult> {
+  await requireAdmin()
+  const tid = validId(id)
+  await sql.transaction([
+    sql`DELETE FROM arena_matches WHERE tournament_id = ${tid}`,
+    sql`UPDATE arena_tournaments SET status = 'signups', live_match_id = NULL, champion_entrant_id = NULL,
+          cue = NULL, cue_at = NULL, started_at = NULL WHERE id = ${tid}`,
+  ])
+  refresh()
+  return { ok: true }
+}
+
+// ---------- Admin: live show ----------
+
+export async function startBattles(id: unknown): Promise<ArenaResult> {
+  await requireAdmin()
+  const tid = validId(id)
+  const rows = await sql`
+    UPDATE arena_tournaments SET status = 'live', started_at = now(), cue = 'intro', cue_at = now()
+    WHERE id = ${tid} AND status IN ('seeded', 'live') RETURNING id`
+  if (!rows.length) return { ok: false, error: "Build the bracket first." }
+  refresh()
+  return { ok: true }
+}
+
+export async function goLiveMatch(matchId: unknown): Promise<ArenaResult> {
+  await requireAdmin()
+  const mid = validId(matchId)
+  return inTransaction(async (c) => {
+    const { rows } = await c.query(
+      `SELECT m.*, t.status AS t_status FROM arena_matches m JOIN arena_tournaments t ON t.id = m.tournament_id
+       WHERE m.id = $1 FOR UPDATE OF t`,
+      [mid],
+    )
+    const m = rows[0]
+    if (!m) return { ok: false, error: "Not found." }
+    if (m.t_status !== "live") return { ok: false, error: "Start the battles first." }
+    if (m.status === "done") return { ok: false, error: "That battle is over." }
+    if (!m.a_entrant_id || !m.b_entrant_id) return { ok: false, error: "Both artists need to be decided first." }
+    await c.query("UPDATE arena_matches SET status = 'pending' WHERE tournament_id = $1 AND status = 'live'", [
+      m.tournament_id,
+    ])
+    await c.query("UPDATE arena_matches SET status = 'live' WHERE id = $1", [mid])
+    await c.query(
+      "UPDATE arena_tournaments SET live_match_id = $1, cue = 'clash', cue_at = now() WHERE id = $2",
+      [mid, m.tournament_id],
+    )
+    refresh()
+    return { ok: true }
+  })
+}
+
+export async function pickWinner(matchId: unknown, side: ArenaSide): Promise<ArenaResult> {
+  await requireAdmin()
+  const mid = validId(matchId)
+  if (side !== "a" && side !== "b") return { ok: false, error: "Invalid side." }
+  return inTransaction(async (c) => {
+    const { rows } = await c.query(
+      `SELECT m.*, t.size, t.status AS t_status FROM arena_matches m JOIN arena_tournaments t ON t.id = m.tournament_id
+       WHERE m.id = $1 FOR UPDATE OF t`,
+      [mid],
+    )
+    const m = rows[0]
+    if (!m) return { ok: false, error: "Not found." }
+    if (m.t_status !== "live") return { ok: false, error: "Start the battles first." }
+    if (m.status === "done") return { ok: false, error: "Already decided. Undo it first." }
+    const winner = side === "a" ? m.a_entrant_id : m.b_entrant_id
+    if (!winner || !m.a_entrant_id || !m.b_entrant_id) return { ok: false, error: "Both artists need to be set." }
+
+    await c.query("UPDATE arena_matches SET winner_entrant_id = $1, status = 'done' WHERE id = $2", [winner, mid])
+    const isFinal = Number(m.round) === totalRounds(Number(m.size))
+    if (isFinal) {
+      await c.query(
+        `UPDATE arena_tournaments SET status = 'done', champion_entrant_id = $1, live_match_id = NULL,
+           cue = 'champion', cue_at = now() WHERE id = $2`,
+        [winner, m.tournament_id],
+      )
+    } else {
+      const col = m.slot % 2 === 0 ? "a_entrant_id" : "b_entrant_id"
+      await c.query(`UPDATE arena_matches SET ${col} = $1 WHERE tournament_id = $2 AND round = $3 AND slot = $4`, [
+        winner,
+        m.tournament_id,
+        Number(m.round) + 1,
+        Math.floor(m.slot / 2),
+      ])
+      await c.query("UPDATE arena_tournaments SET cue = 'winner', cue_at = now() WHERE id = $1", [m.tournament_id])
+    }
+    refresh()
+    return { ok: true }
+  })
+}
+
+export async function undoWinner(matchId: unknown): Promise<ArenaResult> {
+  await requireAdmin()
+  const mid = validId(matchId)
+  return inTransaction(async (c) => {
+    const { rows } = await c.query(
+      `SELECT m.*, t.size FROM arena_matches m JOIN arena_tournaments t ON t.id = m.tournament_id
+       WHERE m.id = $1 FOR UPDATE OF t`,
+      [mid],
+    )
+    const m = rows[0]
+    if (!m || m.status !== "done" || !m.a_entrant_id || !m.b_entrant_id)
+      return { ok: false, error: "Nothing to undo." }
+    const isFinal = Number(m.round) === totalRounds(Number(m.size))
+    if (!isFinal) {
+      const { rows: next } = await c.query(
+        "SELECT id, status FROM arena_matches WHERE tournament_id = $1 AND round = $2 AND slot = $3",
+        [m.tournament_id, Number(m.round) + 1, Math.floor(m.slot / 2)],
+      )
+      if (next[0] && next[0].status !== "pending") return { ok: false, error: "Undo the next round's battle first." }
+      const col = m.slot % 2 === 0 ? "a_entrant_id" : "b_entrant_id"
+      await c.query(`UPDATE arena_matches SET ${col} = NULL WHERE id = $1`, [next[0].id])
+    }
+    await c.query("UPDATE arena_matches SET winner_entrant_id = NULL, status = 'live' WHERE id = $1", [mid])
+    await c.query(
+      `UPDATE arena_matches SET status = 'pending' WHERE tournament_id = $1 AND status = 'live' AND id <> $2`,
+      [m.tournament_id, mid],
+    )
+    await c.query(
+      `UPDATE arena_tournaments SET status = 'live', champion_entrant_id = NULL, live_match_id = $1, cue = NULL
+       WHERE id = $2`,
+      [mid, m.tournament_id],
+    )
+    refresh()
+    return { ok: true }
+  })
+}
+
+export async function replayCue(id: unknown, cue: ArenaCue): Promise<ArenaResult> {
+  await requireAdmin()
+  const tid = validId(id)
+  if (!["intro", "clash", "winner", "champion"].includes(cue)) return { ok: false, error: "Invalid animation." }
+  await sql`UPDATE arena_tournaments SET cue = ${cue}, cue_at = now() WHERE id = ${tid}`
+  return { ok: true }
+}

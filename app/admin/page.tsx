@@ -30,6 +30,8 @@ import { AdminQueueSwitches } from "@/components/admin-queue-switches"
 import { AdminClearQueue } from "@/components/admin-clear-queue"
 import { getQueueStatus } from "@/lib/queue-settings"
 import { AdminArena } from "@/components/admin-arena"
+import { AdminArenaTournament } from "@/components/admin-arena-tournament"
+import { getAdminArenaState } from "@/lib/arena"
 import { AdminBlog } from "@/components/admin-blog"
 import { cn } from "@/lib/utils"
 
@@ -204,17 +206,28 @@ async function SectionContent({ section }: { section: SectionId }) {
           <AdminGuests guests={await getGuestSubmitters()} />
         </>
       )
-    case "arena":
+    case "arena": {
+      const h = await headers()
+      const host = h.get("x-forwarded-host") ?? h.get("host") ?? ""
+      const origin = `${h.get("x-forwarded-proto") ?? "https"}://${host}`
+      const [arena, battles] = await Promise.all([getAdminArenaState(), getBattles()])
       return (
         <>
           <SectionHeading
             icon={Swords}
-            title="Arena"
+            title="Arena Battles"
+            note="Choose how many artists, take sign-ups, build the bracket, then run each battle live on stream."
+          />
+          <AdminArenaTournament initial={arena} origin={origin} />
+          <SectionHeading
+            icon={Swords}
+            title="Head-to-head votes"
             note="Move matchups up or down, swap sides, edit songs and votes, or remove them."
           />
-          <AdminArena battles={await getBattles()} />
+          <AdminArena battles={battles} />
         </>
       )
+    }
     case "blog":
       return (
         <>

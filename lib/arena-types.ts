@@ -1,0 +1,79 @@
+export type ArenaStatus = "signups" | "seeded" | "live" | "done"
+export type ArenaCue = "intro" | "clash" | "winner" | "champion"
+export type ArenaSeedMode = "seeded" | "order" | "random"
+export type ArenaSide = "a" | "b"
+
+export const ARENA_SIZES = [2, 4, 8, 16, 32, 64] as const
+
+export interface ArenaTournament {
+  id: number
+  name: string
+  size: number
+  status: ArenaStatus
+  signupsOpen: boolean
+  liveMatchId: number | null
+  championId: number | null
+  cue: ArenaCue | null
+  cueAt: string | null
+}
+
+export interface ArenaEntrant {
+  id: number
+  artistName: string
+  songTitle: string
+  songUrl: string | null
+  seed: number | null
+}
+
+export interface ArenaAdminEntrant extends ArenaEntrant {
+  contact: string | null
+}
+
+export interface ArenaMatch {
+  id: number
+  round: number
+  slot: number
+  aId: number | null
+  bId: number | null
+  winnerId: number | null
+  status: "pending" | "live" | "done"
+}
+
+export interface ArenaState<E extends ArenaEntrant = ArenaEntrant> {
+  tournament: ArenaTournament | null
+  entrants: E[]
+  matches: ArenaMatch[]
+  serverTime: string
+}
+
+export interface ArenaResult {
+  ok: boolean
+  error?: string
+}
+
+export function totalRounds(size: number) {
+  return Math.round(Math.log2(size))
+}
+
+export function roundName(round: number, size: number) {
+  const left = size / 2 ** (round - 1)
+  if (left === 2) return "Final"
+  if (left === 4) return "Semifinals"
+  if (left === 8) return "Quarterfinals"
+  return `Round of ${left}`
+}
+
+// Fewer than half-plus-one would leave a first-round matchup with nobody in it.
+export function minEntrants(size: number) {
+  return size === 2 ? 2 : size / 2 + 1
+}
+
+export function fitSize(count: number) {
+  return ARENA_SIZES.find((s) => s >= count && count >= minEntrants(s)) ?? ARENA_SIZES[ARENA_SIZES.length - 1]
+}
+
+export function groupRounds(matches: ArenaMatch[], size: number) {
+  return Array.from({ length: totalRounds(size) }, (_, i) =>
+    matches.filter((m) => m.round === i + 1).sort((x, y) => x.slot - y.slot),
+  )
+}

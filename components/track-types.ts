@@ -11,6 +11,18 @@ export interface Track {
   audioPathname?: string
 }
 
+export type TrackKind = "demo" | "mix"
+
+// Extra info the artist adds about their song on the submit page.
+export interface TrackDetails {
+  notes: string
+  kind: TrackKind | null
+  isAi: boolean
+}
+
+export const EMPTY_TRACK_DETAILS: TrackDetails = { notes: "", kind: null, isAi: false }
+export const NOTES_MAX = 500
+
 // A row from the live queue (persisted in the database).
 export interface QueueItem {
   trackId: string
@@ -26,6 +38,9 @@ export interface QueueItem {
   // The account that submitted it, when signed in — links to their public profile.
   userId?: string | null
   crowned?: boolean
+  notes?: string | null
+  kind?: TrackKind | null
+  isAi?: boolean
 }
 
 export function detectSource(url: string): Source {

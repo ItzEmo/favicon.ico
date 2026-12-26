@@ -47,6 +47,7 @@ import { VaultReviewDialog, type VaultReviewTarget } from "@/components/vault-re
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { sourceLabels, type QueueItem } from "@/components/track-types"
+import { TrackNotes, TrackTags } from "@/components/track-tags"
 import { type LineId } from "@/lib/lines"
 import {
   removeTrack,
@@ -339,9 +340,13 @@ export function AdminQueue({ archivedTrackIds = [] }: { archivedTrackIds?: strin
             {nowPlaying ? (
               <>
                 <p className="truncate text-sm font-medium text-foreground">{nowPlaying.title}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {LINE_BADGE[nowPlaying.line].label} · by {nowPlaying.submittedBy}
+                <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="truncate">
+                    {LINE_BADGE[nowPlaying.line].label} · by {nowPlaying.submittedBy}
+                  </span>
+                  <TrackTags track={nowPlaying} />
                 </p>
+                <TrackNotes notes={nowPlaying.notes} />
               </>
             ) : (
               <p className="text-sm text-muted-foreground">Nothing is playing yet.</p>
@@ -536,8 +541,10 @@ export function AdminQueue({ archivedTrackIds = [] }: { archivedTrackIds?: strin
                         {sourceLabels[track.source]}
                       </span>
                     )}
+                    <TrackTags track={track} />
                     <span className="truncate">by {track.submittedBy}</span>
                   </div>
+                  <TrackNotes notes={track.notes} />
                 </div>
 
                 {busy ? (

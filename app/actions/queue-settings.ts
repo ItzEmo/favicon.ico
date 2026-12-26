@@ -3,6 +3,15 @@
 import { revalidatePath } from "next/cache"
 import { sql } from "@/lib/db"
 import { requireAdmin } from "@/lib/admin-auth"
+import { isValidCooldown } from "@/lib/queue-status"
+
+export async function setSubmissionCooldown(minutes: number): Promise<void> {
+  await requireAdmin()
+  if (!isValidCooldown(minutes)) throw new Error("Cooldown must be a multiple of 5 minutes")
+  await sql`UPDATE queue_settings SET cooldown_minutes = ${minutes}, updated_at = now() WHERE id = 1`
+  revalidatePath("/admin")
+  revalidatePath("/submit")
+}
 
 export async function setQueueLineOpen(which: "free" | "skips", open: boolean): Promise<void> {
   await requireAdmin()
