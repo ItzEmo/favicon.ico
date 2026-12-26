@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { roundName, type ArenaCue, type ArenaState } from "@/lib/arena-types"
 import { ArenaBracket } from "@/components/arena-bracket"
 import { CUE_DURATION, ChampionScene, ClashScene, IntroScene, WinnerScene } from "@/components/arena-scenes"
+import { playClashSfx, primeArenaAudio } from "@/lib/arena-sfx"
 
 export type OverlayView = "full" | "matchup" | "bracket"
 
@@ -16,7 +17,7 @@ const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then((r) => r
 // history, so reloading the browser source mid-show doesn't replay it.
 const FRESH_ON_LOAD_MS = 3000
 
-export function ArenaOverlay({ view }: { view: OverlayView }) {
+export function ArenaOverlay({ view, volume = 0.8 }: { view: OverlayView; volume?: number }) {
   const { data } = useSWR<ArenaState>("/api/arena", fetcher, { refreshInterval: 1200 })
   const [playing, setPlaying] = useState<{ cue: ArenaCue; key: string; ms: number } | null>(null)
   const seenKey = useRef<string | null | undefined>(undefined)
@@ -41,6 +42,25 @@ export function ArenaOverlay({ view }: { view: OverlayView }) {
     const timer = setTimeout(() => setPlaying(null), playing.ms)
     return () => clearTimeout(timer)
   }, [playing])
+
+  const clashKey = playing?.cue === "clash" ? playing.key : null
+  useEffect(() => {
+    if (!clashKey) return
+    return playClashSfx(volume)
+  }, [clashKey, volume])
+
+  // OBS browser sources may autoplay audio; a normal browser tab only unlocks
+  // audio after a click or key press on the page.
+  useEffect(() => {
+    if (volume <= 0) return
+    const unlock = () => primeArenaAudio()
+    window.addEventListener("pointerdown", unlock)
+    window.addEventListener("keydown", unlock)
+    return () => {
+      window.removeEventListener("pointerdown", unlock)
+      window.removeEventListener("keydown", unlock)
+    }
+  }, [volume])
 
   if (!data || !t) return null
 

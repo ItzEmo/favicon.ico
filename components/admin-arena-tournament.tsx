@@ -533,7 +533,12 @@ const VIEWS = [
 function OverlayLink({ origin }: { origin: string }) {
   const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("full")
   const [copied, setCopied] = useState(false)
-  const url = `${origin}/overlay/arena${view === "full" ? "" : `?view=${view}`}`
+  const [sound, setSound] = useState(true)
+  const params = new URLSearchParams()
+  if (view !== "full") params.set("view", view)
+  if (!sound) params.set("sound", "off")
+  const query = params.toString()
+  const url = `${origin}/overlay/arena${query ? `?${query}` : ""}`
   return (
     <Card title="Stream overlay">
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Overlay layout">
@@ -551,6 +556,15 @@ function OverlayLink({ origin }: { origin: string }) {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">{VIEWS.find((v) => v.id === view)?.note}</p>
+      <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={sound}
+          onChange={(e) => setSound(e.currentTarget.checked)}
+          className="size-4 accent-primary"
+        />
+        Clash sound effects
+      </label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input readOnly value={url} aria-label="Arena overlay link" onFocus={(e) => e.currentTarget.select()} className={cn(field, "flex-1 font-mono")} />
         <div className="flex gap-2">
@@ -573,7 +587,9 @@ function OverlayLink({ origin }: { origin: string }) {
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
         Add as a Browser Source at 1920 × 1080. Transparent background, updates about once a second. Starting the
-        battles, going live and picking winners play the animations automatically.
+        battles, going live and picking winners play the animations automatically. Turn on &quot;Control audio via
+        OBS&quot; on the source to mix the clash sounds; add <code className="font-mono">&amp;volume=50</code> to the link to
+        set their level (0–100).
       </p>
     </Card>
   )
