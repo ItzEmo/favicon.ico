@@ -54,13 +54,15 @@ export async function getLeaderboard(limit = 50): Promise<RankedArtist[]> {
       count(*)::int as reviews,
       (sum(r.score) * ${POINTS_PER_SCORE})::int as points
     from (
-      select artist_name, artist_user_id, score, created_at from track_ratings
+      select artist_name, artist_user_id, score, coalesce(updated_at, created_at) as created_at from track_ratings
       union all
       -- TikTok live poll votes count toward the same leaderboard.
-      select p.artist_name, p.artist_user_id, v.score, v.created_at
+      select p.artist_name, p.artist_user_id, v.score, coalesce(v.updated_at, v.created_at)
       from live_poll_votes v join live_polls p on p.id = v.poll_id
     ) r
     where r.artist_name is not null
+      -- The leaderboard resets every January 1st (UTC); older votes are purged by the daily cron.
+      and r.created_at >= date_trunc('year', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
     group by lower(trim(r.artist_name))
     order by points desc, avg desc
     limit ${limit}

@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { purgePlayedHistory } from "@/lib/guest-cleanup"
+import { purgePlayedHistory, purgePreviousYearRankings } from "@/lib/guest-cleanup"
 
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET
@@ -7,5 +7,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
   const deleted = await purgePlayedHistory()
-  return NextResponse.json({ deleted })
+  const rankings = await purgePreviousYearRankings()
+  return NextResponse.json({ deleted, rankings })
 }

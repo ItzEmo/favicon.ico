@@ -10,6 +10,7 @@ export async function getPlayedHistory(): Promise<HistoryItem[]> {
     SELECT track_id, url, title, submitted_by, source, line, boosted, created_at, audio_pathname, played_at
     FROM submissions
     WHERE status = 'played'
+      AND COALESCE(played_at, created_at) >= now() - interval '24 hours'
     ORDER BY played_at DESC NULLS LAST
     LIMIT 500
   `) as Record<string, unknown>[]
