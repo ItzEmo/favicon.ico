@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useRef, useState, useTransition } from "react"
 import useSWR from "swr"
 import {
   ArrowDown,
@@ -16,9 +16,11 @@ import {
   Swords,
   Trash2,
   Undo2,
+  Volume2,
   Zap,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { previewArenaSfx } from "@/lib/arena-sfx"
 import { cn } from "@/lib/utils"
 import {
   ARENA_SIZES,
@@ -534,9 +536,11 @@ function OverlayLink({ origin }: { origin: string }) {
   const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("full")
   const [copied, setCopied] = useState(false)
   const [sound, setSound] = useState(true)
+  const [volume, setVolume] = useState(DEFAULT_VOLUME)
   const params = new URLSearchParams()
   if (view !== "full") params.set("view", view)
   if (!sound) params.set("sound", "off")
+  else if (volume !== DEFAULT_VOLUME) params.set("volume", String(volume))
   const query = params.toString()
   const url = `${origin}/overlay/arena${query ? `?${query}` : ""}`
   return (
@@ -565,6 +569,7 @@ function OverlayLink({ origin }: { origin: string }) {
         />
         Battle sound effects
       </label>
+      {sound && <SoundTester volume={volume} onVolumeChange={setVolume} />}
       <div className="flex flex-col gap-2 sm:flex-row">
         <input readOnly value={url} aria-label="Arena overlay link" onFocus={(e) => e.currentTarget.select()} className={cn(field, "flex-1 font-mono")} />
         <div className="flex gap-2">
@@ -588,9 +593,74 @@ function OverlayLink({ origin }: { origin: string }) {
       <p className="text-xs leading-relaxed text-muted-foreground">
         Add as a Browser Source at 1920 × 1080. Transparent background, updates about once a second. Starting the
         battles, going live and picking winners play the animations automatically. Turn on &quot;Control audio via
-        OBS&quot; on the source to mix the intro, clash, winner and champion sounds; add <code className="font-mono">&amp;volume=50</code> to the link to
-        set their level (0–100).
+        OBS&quot; on the source to mix the intro, clash, winner and champion sounds. The volume slider above is
+        saved into the link.
       </p>
     </Card>
+  )
+}
+
+const DEFAULT_VOLUME = 80
+
+const TEST_CUES: { cue: ArenaCue; label: string }[] = [
+  { cue: "intro", label: "Intro" },
+  { cue: "clash", label: "Clash" },
+  { cue: "winner", label: "Winner" },
+  { cue: "champion", label: "Champion" },
+]
+
+function SoundTester({ volume, onVolumeChange }: { volume: number; onVolumeChange: (v: number) => void }) {
+  const [playing, setPlaying] = useState<ArenaCue | null>(null)
+  const stopCurrent = useRef<(() => void) | null>(null)
+
+  async function play(cue: ArenaCue) {
+    stopCurrent.current?.()
+    setPlaying(cue)
+    const stop = await previewArenaSfx(cue, volume / 100)
+    stopCurrent.current?.()
+    stopCurrent.current = stop
+    setTimeout(() => setPlaying((p) => (p === cue ? null : p)), 1200)
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-border p-3">
+      <div className="flex items-center gap-3">
+        <label htmlFor="arena-volume" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          Volume
+        </label>
+        <input
+          id="arena-volume"
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={volume}
+          onChange={(e) => onVolumeChange(Number(e.currentTarget.value))}
+          className="flex-1 accent-primary"
+        />
+        <span className="w-10 text-right font-mono text-xs tabular-nums text-foreground">{volume}%</span>
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Test cue sounds</span>
+        <div className="flex flex-wrap gap-2">
+          {TEST_CUES.map(({ cue, label }) => (
+            <Button
+              key={cue}
+              type="button"
+              size="sm"
+              variant={playing === cue ? "default" : "outline"}
+              onClick={() => void play(cue)}
+              aria-label={`Play ${label.toLowerCase()} sound`}
+            >
+              <Volume2 aria-hidden="true" />
+              {label}
+            </Button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Plays here in your browser only. Nothing is sent to the stream.
+        </p>
+      </div>
+    </div>
   )
 }

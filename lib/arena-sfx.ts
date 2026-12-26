@@ -336,6 +336,17 @@ export function playArenaSfx(cue: ArenaCue, volume = 0.8): () => void {
   return bus.stop
 }
 
+/**
+ * For a click handler: waits for the browser to unlock audio from the gesture
+ * before scheduling, so the very first press isn't silently dropped.
+ */
+export async function previewArenaSfx(cue: ArenaCue, volume = 0.8): Promise<() => void> {
+  const ac = getContext()
+  if (!ac) return () => {}
+  if (ac.state !== "running") await ac.resume().catch(() => {})
+  return playArenaSfx(cue, volume)
+}
+
 export function playClashSfx(volume = 0.8) {
   return playArenaSfx("clash", volume)
 }
