@@ -11,8 +11,14 @@ import { applyPaidSession } from "@/lib/apply-payment"
 import { getQueueStatus, type QueueStatus } from "@/lib/queue-settings"
 import { LINES, type LineId, isLineId } from "@/lib/lines"
 import { claimCrownSkip, releaseCrownSkip } from "@/lib/crown-skip"
+import {
+  FREE_SUBMISSION_LIMIT,
+  getCooldownEndsAt,
+  getSubmitterIpHash,
+  normalizeArtist,
+} from "@/lib/submission-limit"
 import { type CatalogKey, catalogKeyForLine, getCatalogPriceId } from "@/lib/stripe-catalog"
-import type { QueueItem, Source } from "@/components/track-types"
+import { NOTES_MAX, type QueueItem, type Source, type TrackKind } from "@/components/track-types"
 
 interface NewSubmissionInput {
   trackId: string
@@ -21,6 +27,24 @@ interface NewSubmissionInput {
   submittedBy: string
   source: Source
   audioPathname?: string | null
+  notes?: string | null
+  kind?: TrackKind | null
+  isAi?: boolean
+  email?: string | null
+}
+
+export type FreeSubmissionResult =
+  | { ok: true }
+  | { ok: false; error: "cooldown"; cooldownEndsAt: string }
+  | { ok: false; error: "closed" | "email" }
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function sanitizeEmail(raw: unknown): string | null {
+  const email = String(raw ?? "").trim().toLowerCase()
+  if (!email) return null
+  if (email.length > 254 || !EMAIL_RE.test(email)) throw new Error("Invalid email")
+  return email
 }
 
 interface CheckoutResult {
@@ -50,7 +74,15 @@ function sanitizeSubmission(input: NewSubmissionInput): NewSubmissionInput {
     throw new Error("Invalid audio file")
   }
 
-  return { trackId, url, title, submittedBy, source, audioPathname }
+  const notesRaw = String(input.notes ?? "").trim()
+  if (notesRaw.length > NOTES_MAX) throw new Error("Notes are too long")
+  const notes = notesRaw || null
+  const kind: TrackKind | null = input.kind === "demo" || input.kind === "mix" ? input.kind : null
+  const isAi = input.isAi === true
+
+  const email = sanitizeEmail(input.email)
+
+  return { trackId, url, title, submittedBy, source, audioPathname, notes, kind, isAi, email }
 }
 
 // Submitting doesn't require an account, but signed-in artists get their
@@ -76,7 +108,8 @@ async function getActiveTrackLine(trackId: string): Promise<LineId | null> {
 export async function getQueue(): Promise<QueueItem[]> {
   const rows = (await sql`
     SELECT s.track_id, s.url, s.title, s.submitted_by, s.source, s.line, s.boosted, s.created_at,
-           s.audio_pathname, s.user_id, COALESCE(u.crowned, false) AS crowned
+           s.audio_pathname, s.user_id, COALESCE(u.crowned, false) AS crowned,
+           s.notes, s.track_kind, s.is_ai
     FROM submissions s
     LEFT JOIN "user" u ON u.id = s.user_id
     WHERE s.status = 'active'
@@ -97,7 +130,8 @@ export async function getQueue(): Promise<QueueItem[]> {
 export async function getNowPlaying(): Promise<QueueItem | null> {
   const rows = (await sql`
     SELECT s.track_id, s.url, s.title, s.submitted_by, s.source, s.line, s.boosted, s.created_at,
-           s.audio_pathname, s.user_id, COALESCE(u.crowned, false) AS crowned
+           s.audio_pathname, s.user_id, COALESCE(u.crowned, false) AS crowned,
+           s.notes, s.track_kind, s.is_ai
     FROM submissions s
     LEFT JOIN "user" u ON u.id = s.user_id
     WHERE s.status = 'playing'
@@ -120,6 +154,9 @@ function toQueueItem(r: Record<string, unknown>): QueueItem {
     audioPathname: (r.audio_pathname as string | null) ?? null,
     userId: (r.user_id as string | null) ?? null,
     crowned: Boolean(r.crowned),
+    notes: (r.notes as string | null) ?? null,
+    kind: (r.track_kind as TrackKind | null) ?? null,
+    isAi: Boolean(r.is_ai),
   }
 }
 
@@ -127,18 +164,55 @@ export async function getPublicQueueStatus(): Promise<QueueStatus> {
   return getQueueStatus()
 }
 
-// Free line: no payment, goes live immediately.
-export async function createFreeSubmission(raw: NewSubmissionInput): Promise<void> {
-  if (!(await getQueueStatus()).freeOpen) throw new Error("The Free line is closed")
+// Free line: no payment, goes live immediately. Each artist name, email, and
+// IP gets 2 free songs, then a cooldown the admin sets (15 minutes by default).
+export async function createFreeSubmission(raw: NewSubmissionInput): Promise<FreeSubmissionResult> {
+  const status = await getQueueStatus()
+  if (!status.freeOpen) return { ok: false, error: "closed" }
   const input = sanitizeSubmission(raw)
+  if (!input.email) return { ok: false, error: "email" }
   const userId = await getSessionUserId()
-  await sql`
-    INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, entered_at, user_id)
-    VALUES (${input.trackId}, ${input.url}, ${input.title}, ${input.submittedBy}, ${input.source}, 'free', 'active', ${input.audioPathname ?? null}, now(), ${userId})
-    ON CONFLICT (track_id) DO NOTHING
-  `
+  const id = {
+    artist: normalizeArtist(input.submittedBy),
+    email: input.email,
+    ipHash: await getSubmitterIpHash(),
+  }
+  const minutes = status.cooldownMinutes
+
+  // One lock serializes free submissions so two quick requests can't both
+  // slip in under the limit.
+  const [, inserted] = (await sql.transaction([
+    sql`SELECT pg_advisory_xact_lock(hashtext('free-submission-limit'))`,
+    sql`
+      INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, entered_at, user_id, notes, track_kind, is_ai, submitter_email, submitter_ip_hash, counts_toward_limit)
+      SELECT ${input.trackId}, ${input.url}, ${input.title}, ${input.submittedBy}, ${input.source}, 'free', 'active', ${input.audioPathname ?? null}, now(), ${userId}, ${input.notes ?? null}, ${input.kind ?? null}, ${input.isAi ?? false}, ${id.email}, ${id.ipHash}, true
+      WHERE NOT EXISTS (
+        SELECT 1 FROM (
+          SELECT created_at FROM submissions
+          WHERE counts_toward_limit
+            AND (lower(submitted_by) = ${id.artist}
+              OR submitter_email = ${id.email}
+              OR (${id.ipHash}::text IS NOT NULL AND submitter_ip_hash = ${id.ipHash}))
+          ORDER BY created_at DESC
+          LIMIT ${FREE_SUBMISSION_LIMIT}
+        ) recent
+        HAVING count(*) >= ${FREE_SUBMISSION_LIMIT}
+          AND max(created_at) - min(created_at) <= make_interval(mins => ${minutes})
+          AND now() < max(created_at) + make_interval(mins => ${minutes})
+      )
+      ON CONFLICT (track_id) DO NOTHING
+      RETURNING track_id
+    `,
+  ])) as [unknown, { track_id: string }[]]
+
+  if (inserted.length === 0) {
+    const cooldownEndsAt = await getCooldownEndsAt(id, minutes)
+    if (cooldownEndsAt) return { ok: false, error: "cooldown", cooldownEndsAt }
+  }
+
   revalidatePath("/queue")
   after(() => purgePlayedHistory().catch(() => {}))
+  return { ok: true }
 }
 
 // Crowned accounts get one free Skip-line submission per week.
@@ -153,8 +227,8 @@ export async function createCrownSkipSubmission(raw: NewSubmissionInput): Promis
   }
 
   const inserted = (await sql`
-    INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, entered_at, user_id)
-    VALUES (${input.trackId}, ${input.url}, ${input.title}, ${input.submittedBy}, ${input.source}, 'skip', 'active', ${input.audioPathname ?? null}, now(), ${userId})
+    INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, entered_at, user_id, notes, track_kind, is_ai)
+    VALUES (${input.trackId}, ${input.url}, ${input.title}, ${input.submittedBy}, ${input.source}, 'skip', 'active', ${input.audioPathname ?? null}, now(), ${userId}, ${input.notes ?? null}, ${input.kind ?? null}, ${input.isAi ?? false})
     ON CONFLICT (track_id) DO NOTHING
     RETURNING track_id
   `) as { track_id: string }[]
@@ -186,8 +260,8 @@ export async function createPaidSubmission(
   const userId = await getSessionUserId()
 
   const inserted = (await sql`
-    INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, user_id)
-    VALUES (${input.trackId}, ${input.url}, ${input.title}, ${input.submittedBy}, ${input.source}, ${line}, 'pending', ${input.audioPathname ?? null}, ${userId})
+    INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, user_id, notes, track_kind, is_ai)
+    VALUES (${input.trackId}, ${input.url}, ${input.title}, ${input.submittedBy}, ${input.source}, ${line}, 'pending', ${input.audioPathname ?? null}, ${userId}, ${input.notes ?? null}, ${input.kind ?? null}, ${input.isAi ?? false})
     ON CONFLICT (track_id) DO NOTHING
     RETURNING track_id
   `) as { track_id: string }[]
@@ -195,8 +269,8 @@ export async function createPaidSubmission(
 
   if (bonus) {
     const bonusInserted = (await sql`
-      INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, user_id)
-      VALUES (${bonus.trackId}, ${bonus.url}, ${bonus.title}, ${bonus.submittedBy}, ${bonus.source}, ${line}, 'pending', ${bonus.audioPathname ?? null}, ${userId})
+      INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, user_id, notes, track_kind, is_ai)
+      VALUES (${bonus.trackId}, ${bonus.url}, ${bonus.title}, ${bonus.submittedBy}, ${bonus.source}, ${line}, 'pending', ${bonus.audioPathname ?? null}, ${userId}, ${bonus.notes ?? null}, ${bonus.kind ?? null}, ${bonus.isAi ?? false})
       ON CONFLICT (track_id) DO NOTHING
       RETURNING track_id
     `) as { track_id: string }[]

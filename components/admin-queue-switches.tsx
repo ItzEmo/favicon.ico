@@ -3,8 +3,13 @@
 import { useOptimistic, useTransition } from "react"
 import { useSWRConfig } from "swr"
 import { cn } from "@/lib/utils"
-import { setQueueLineOpen } from "@/app/actions/queue-settings"
-import type { QueueStatus } from "@/lib/queue-status"
+import { setQueueLineOpen, setSubmissionCooldown } from "@/app/actions/queue-settings"
+import { COOLDOWN_MAX, COOLDOWN_MIN, COOLDOWN_STEP, type QueueStatus } from "@/lib/queue-status"
+
+const COOLDOWN_OPTIONS = Array.from(
+  { length: (COOLDOWN_MAX - COOLDOWN_MIN) / COOLDOWN_STEP + 1 },
+  (_, i) => COOLDOWN_MIN + i * COOLDOWN_STEP,
+)
 
 const ROWS = [
   { key: "free", field: "freeOpen", label: "Free Line", note: "New free submissions." },
@@ -66,6 +71,37 @@ export function AdminQueueSwitches({ status }: { status: QueueStatus }) {
           </div>
         )
       })}
+
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <label htmlFor="queue-cooldown" className="text-sm font-bold uppercase tracking-wide text-foreground">
+            Free Line Cooldown
+          </label>
+          <p className="text-xs text-muted-foreground">
+            After 2 free songs from the same artist name, email, or IP, they wait{" "}
+            <span className="font-semibold text-primary">{optimistic.cooldownMinutes} minutes</span>.
+          </p>
+        </div>
+        <select
+          id="queue-cooldown"
+          value={optimistic.cooldownMinutes}
+          onChange={(e) => {
+            const minutes = Number(e.target.value)
+            startTransition(async () => {
+              setOptimistic({ ...optimistic, cooldownMinutes: minutes })
+              await setSubmissionCooldown(minutes)
+              await mutate("/api/queue/status")
+            })
+          }}
+          className="h-10 shrink-0 rounded-lg border border-input bg-background px-3 text-sm font-semibold text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-primary/50"
+        >
+          {COOLDOWN_OPTIONS.map((m) => (
+            <option key={m} value={m}>
+              {m} minutes
+            </option>
+          ))}
+        </select>
+      </div>
     </div>
   )
 }

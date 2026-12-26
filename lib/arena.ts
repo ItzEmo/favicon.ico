@@ -1,0 +1,84 @@
+import "server-only"
+
+import { sql } from "@/lib/db"
+import type {
+  ArenaAdminEntrant,
+  ArenaCue,
+  ArenaEntrant,
+  ArenaMatch,
+  ArenaState,
+  ArenaStatus,
+  ArenaTournament,
+} from "@/lib/arena-types"
+
+type Row = Record<string, unknown>
+
+function toTournament(r: Row): ArenaTournament {
+  return {
+    id: Number(r.id),
+    name: String(r.name),
+    size: Number(r.size),
+    status: r.status as ArenaStatus,
+    signupsOpen: Boolean(r.signups_open),
+    liveMatchId: r.live_match_id == null ? null : Number(r.live_match_id),
+    championId: r.champion_entrant_id == null ? null : Number(r.champion_entrant_id),
+    cue: (r.cue as ArenaCue | null) ?? null,
+    cueAt: r.cue_at ? new Date(r.cue_at as string).toISOString() : null,
+  }
+}
+
+function toMatch(r: Row): ArenaMatch {
+  return {
+    id: Number(r.id),
+    round: Number(r.round),
+    slot: Number(r.slot),
+    aId: r.a_entrant_id == null ? null : Number(r.a_entrant_id),
+    bId: r.b_entrant_id == null ? null : Number(r.b_entrant_id),
+    winnerId: r.winner_entrant_id == null ? null : Number(r.winner_entrant_id),
+    status: r.status as ArenaMatch["status"],
+  }
+}
+
+function toEntrant(r: Row): ArenaEntrant {
+  return {
+    id: Number(r.id),
+    artistName: String(r.artist_name),
+    songTitle: String(r.song_title),
+    songUrl: (r.song_url as string | null) ?? null,
+    seed: r.seed == null ? null : Number(r.seed),
+  }
+}
+
+export async function getCurrentTournamentId(): Promise<number | null> {
+  const rows = await sql`SELECT id FROM arena_tournaments ORDER BY id DESC LIMIT 1`
+  return rows[0] ? Number(rows[0].id) : null
+}
+
+async function load(admin: boolean): Promise<ArenaState<ArenaAdminEntrant>> {
+  const [t] = await sql`SELECT * FROM arena_tournaments ORDER BY id DESC LIMIT 1`
+  const serverTime = new Date().toISOString()
+  if (!t) return { tournament: null, entrants: [], matches: [], serverTime }
+  const [entrants, matches] = await Promise.all([
+    sql`SELECT * FROM arena_entrants WHERE tournament_id = ${t.id} ORDER BY seed NULLS LAST, created_at, id`,
+    sql`SELECT * FROM arena_matches WHERE tournament_id = ${t.id} ORDER BY round, slot`,
+  ])
+  return {
+    tournament: toTournament(t),
+    entrants: entrants.map((e) => ({
+      ...toEntrant(e),
+      contact: admin ? ((e.contact as string | null) ?? null) : null,
+    })),
+    matches: matches.map(toMatch),
+    serverTime,
+  }
+}
+
+// Public view: no contact details ever leave the server.
+export async function getArenaState(): Promise<ArenaState> {
+  const state = await load(false)
+  return { ...state, entrants: state.entrants.map(({ contact: _contact, ...e }) => e) }
+}
+
+export async function getAdminArenaState(): Promise<ArenaState<ArenaAdminEntrant>> {
+  return load(true)
+}

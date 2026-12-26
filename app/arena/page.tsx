@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/page-header"
 import { ArenaBattles } from "@/components/arena-battles"
 import { getBattles } from "@/lib/content"
 import { isAdmin } from "@/lib/admin-auth"
+import { getArenaState } from "@/lib/arena"
+import { ArenaTournament } from "@/components/arena-tournament"
 
 export const dynamic = "force-dynamic"
 
@@ -14,7 +16,7 @@ export const metadata: Metadata = {
 }
 
 export default async function ArenaPage() {
-  const [battles, admin] = await Promise.all([getBattles(), isAdmin()])
+  const [battles, admin, arena] = await Promise.all([getBattles(), isAdmin(), getArenaState()])
 
   return (
     <>
@@ -36,6 +38,7 @@ export default async function ArenaPage() {
             Edit Arena
           </Link>
         ) : null}
+        {arena.tournament ? <ArenaTournament initial={arena} /> : null}
         <ArenaBattles battles={battles} />
       </section>
     </>
