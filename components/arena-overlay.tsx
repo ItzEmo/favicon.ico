@@ -1,13 +1,22 @@
 "use client"
 
-import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
 import useSWR from "swr"
-import { Swords } from "lucide-react"
+import { Swords, VolumeX } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { roundName, type ArenaCue, type ArenaState } from "@/lib/arena-types"
 import { ArenaBracket } from "@/components/arena-bracket"
 import { CUE_DURATION, ChampionScene, ClashScene, IntroScene, WinnerScene } from "@/components/arena-scenes"
-import { playArenaSfx, primeArenaAudio } from "@/lib/arena-sfx"
+import {
+  SILENT,
+  getArenaAudioState,
+  playArenaSfx,
+  primeArenaAudio,
+  subscribeArenaAudio,
+  type ArenaAudioState,
+} from "@/lib/arena-sfx"
+
+const CUE_LABEL: Record<ArenaCue, string> = { intro: "Intro", clash: "Clash", winner: "Winner", champion: "Champion" }
 
 export type OverlayView = "full" | "matchup" | "bracket"
 
@@ -17,9 +26,19 @@ const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then((r) => r
 // history, so reloading the browser source mid-show doesn't replay it.
 const FRESH_ON_LOAD_MS = 3000
 
-export function ArenaOverlay({ view, volume = 0.8 }: { view: OverlayView; volume?: number }) {
+export function ArenaOverlay({
+  view,
+  volume = 0.8,
+  indicator = true,
+}: {
+  view: OverlayView
+  volume?: number
+  indicator?: boolean
+}) {
   const { data } = useSWR<ArenaState>("/api/arena", fetcher, { refreshInterval: 1200 })
   const [playing, setPlaying] = useState<{ cue: ArenaCue; key: string; ms: number } | null>(null)
+  const [sounding, setSounding] = useState<ArenaCue | null>(null)
+  const audioState = useSyncExternalStore<ArenaAudioState>(subscribeArenaAudio, getArenaAudioState, () => "unsupported")
   const seenKey = useRef<string | null | undefined>(undefined)
 
   const t = data?.tournament
@@ -49,7 +68,13 @@ export function ArenaOverlay({ view, volume = 0.8 }: { view: OverlayView; volume
   const sfxCue = playing?.cue
   useEffect(() => {
     if (!sfxKey || !sfxCue) return
-    return playArenaSfx(sfxCue, volume)
+    const stop = playArenaSfx(sfxCue, volume)
+    if (stop === SILENT) return
+    setSounding(sfxCue)
+    return () => {
+      stop()
+      setSounding(null)
+    }
   }, [sfxKey, sfxCue, volume])
 
   // OBS browser sources may autoplay audio; a normal browser tab only unlocks
@@ -111,7 +136,43 @@ export function ArenaOverlay({ view, volume = 0.8 }: { view: OverlayView; volume
       {scene === "clash" ? <ClashScene key={playing?.key} a={a} b={b} label={`${t.name} · ${label}`} /> : null}
       {scene === "winner" ? <WinnerScene key={playing?.key} winner={winner} loser={loser} label={label} /> : null}
       {scene === "champion" ? <ChampionScene key={playing?.key} champion={champion} name={t.name} /> : null}
+
+      {indicator && volume > 0 ? <SoundIndicator cue={sounding} state={audioState} /> : null}
     </>
+  )
+}
+
+function SoundIndicator({ cue, state }: { cue: ArenaCue | null; state: ArenaAudioState }) {
+  const blocked = state !== "running" && state !== "unsupported" && state !== "closed"
+  return (
+    <div role="status" aria-live="polite" className="fixed right-6 top-6">
+      {blocked ? (
+        <button
+          type="button"
+          onClick={primeArenaAudio}
+          className="flex items-center gap-2 rounded-full border-2 border-destructive/60 bg-background/85 px-4 py-2 text-xs font-black uppercase tracking-[0.2em] text-foreground shadow-lg backdrop-blur-md"
+        >
+          <VolumeX className="size-4 text-destructive" aria-hidden="true" />
+          Sound blocked · click to enable
+        </button>
+      ) : cue ? (
+        <div className="arena-sfx-pill flex items-center gap-2 rounded-full border-2 border-primary/50 bg-background/85 px-4 py-2 shadow-lg shadow-primary/30 backdrop-blur-md">
+          <span className="flex h-4 items-end gap-0.5" aria-hidden="true">
+            {[0, 0.18, 0.36, 0.09].map((delay) => (
+              <span
+                key={delay}
+                className="arena-sfx-bar w-1 rounded-full bg-primary"
+                style={{ animationDelay: `${delay}s` }}
+              />
+            ))}
+          </span>
+          <span className="text-xs font-black uppercase tracking-[0.2em] text-foreground">
+            <span className="sr-only">Playing sound: </span>
+            {CUE_LABEL[cue]}
+          </span>
+        </div>
+      ) : null}
+    </div>
   )
 }
 

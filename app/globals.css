@@ -1609,4 +1609,12 @@ button.sched-card:hover .sched-card__icon {
   .arena-flash, .arena-ring, .arena-spark, .arena-vs, .arena-drop, .arena-ko, .arena-rays, .arena-confetti,
   .arena-live-pulse, .arena-win-glow { animation: none; }
   .arena-flash, .arena-ring, .arena-spark, .arena-confetti { display: none; }
-}
+  }
+
+  /* Overlay sound indicator */
+  .arena-sfx-pill { animation: overlay-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  .arena-sfx-bar { height: 40%; animation: overlay-eq 0.7s ease-in-out infinite alternate; }
+  @media (prefers-reduced-motion: reduce) {
+  .arena-sfx-pill, .arena-sfx-bar { animation: none; }
+  .arena-sfx-bar { height: 70%; }
+  }

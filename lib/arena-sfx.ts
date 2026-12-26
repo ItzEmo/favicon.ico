@@ -328,10 +328,30 @@ export function primeArenaAudio() {
   getContext()
 }
 
+export type ArenaAudioState = AudioContextState | "unsupported"
+
+export function getArenaAudioState(): ArenaAudioState {
+  if (ctx) return ctx.state
+  if (typeof window === "undefined") return "unsupported"
+  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  return AC ? "suspended" : "unsupported"
+}
+
+export function subscribeArenaAudio(onChange: () => void) {
+  const ac = getContext()
+  if (!ac) return () => {}
+  ac.addEventListener("statechange", onChange)
+  onChange()
+  return () => ac.removeEventListener("statechange", onChange)
+}
+
+/** Returned by playArenaSfx when nothing was scheduled (muted or audio locked). */
+export const SILENT: () => void = () => {}
+
 /** Plays the sound for an overlay cue and returns a function that cuts it off early. */
 export function playArenaSfx(cue: ArenaCue, volume = 0.8): () => void {
   const bus = createBus(volume)
-  if (!bus) return () => {}
+  if (!bus) return SILENT
   SCENES[cue](bus)
   return bus.stop
 }
