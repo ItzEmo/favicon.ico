@@ -15,6 +15,10 @@ const MAX_SCROLL_SPEED = 520
 const root = process.cwd()
 const captureDir = process.env.TOUR_CAPTURE_DIR ?? "/tmp/agent-browser"
 const voiceDir = join(root, "media/tour-voice")
+const musicFile = join(root, "media/tour-music.mp3")
+const MUSIC_VOLUME = Number(process.env.TOUR_MUSIC_VOLUME ?? 0.22)
+const MUSIC_FADE_IN = 1.5
+const MUSIC_FADE_OUT = 3
 const outVideo = join(root, "public/tutorial/tour.mp4")
 const outPoster = join(root, "public/tutorial/tour-poster.jpg")
 
@@ -85,16 +89,30 @@ try {
     if (!existsSync(file)) throw new Error(`Missing voice line: ${file}`)
     return ["-i", file]
   })
+  if (!existsSync(musicFile)) throw new Error(`Missing music bed: ${musicFile}`)
+  const musicIndex = lines.length + 1
+  const fadeOutAt = Math.max(0, total - MUSIC_FADE_OUT)
+
   const delays = lines
     .map((line, i) => `[${i + 1}:a]adelay=delays=${Math.round(line.start * 1000)}:all=1[a${i}]`)
     .join(";")
-  const mix = `${lines.map((_, i) => `[a${i}]`).join("")}amix=inputs=${lines.length}:normalize=0,apad[aout]`
+  const voiceMix = `${lines.map((_, i) => `[a${i}]`).join("")}amix=inputs=${lines.length}:normalize=0,apad,asplit=2[voice][key]`
+  // The song is mastered hot, so it sits well under the narrator and ducks
+  // further whenever he talks, swelling back up in the gaps between lines.
+  const music = [
+    `[${musicIndex}:a]atrim=0:${total.toFixed(3)},volume=${MUSIC_VOLUME}`,
+    `afade=t=in:d=${MUSIC_FADE_IN}`,
+    `afade=t=out:st=${fadeOutAt.toFixed(3)}:d=${MUSIC_FADE_OUT}[bed]`,
+  ].join(",")
+  const duck = "[bed][key]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450:makeup=1[ducked]"
+  const master = "[voice][ducked]amix=inputs=2:normalize=0,alimiter=limit=0.9[aout]"
 
   run("ffmpeg", [
     "-v", "error", "-nostdin", "-y",
     "-i", silentVideo,
     ...audioInputs,
-    "-filter_complex", `${delays};${mix}`,
+    "-i", musicFile,
+    "-filter_complex", [delays, voiceMix, music, duck, master].join(";"),
     "-map", "0:v", "-map", "[aout]",
     "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
     "-t", total.toFixed(3),

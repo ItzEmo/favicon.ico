@@ -4,9 +4,17 @@ import { join } from "node:path"
 import { generateSpeech } from "ai"
 import { TUTORIAL_CHAPTERS, voiceKey } from "../lib/tutorial-chapters.ts"
 
-const MODEL = process.env.TOUR_VOICE_MODEL ?? "openai/tts-1-hd"
-const VOICE = process.env.TOUR_VOICE ?? "echo"
+const MODEL = process.env.TOUR_VOICE_MODEL ?? "elevenlabs/eleven-v3"
+// ElevenLabs "Liam": young, upbeat male voice that suits a hype-host read.
+const VOICE = process.env.TOUR_VOICE ?? "TX3LPaxmHKxFdv7VOQHJ"
 const ONLY = process.env.TOUR_ONLY
+
+// Eleven v3 reads bracketed audio tags as delivery direction, not words, so
+// captions stay clean while the spoken take stays high-energy.
+function directed(text: string, lineIndex: number) {
+  const tag = lineIndex === 0 ? "[excited]" : "[energetic]"
+  return `${tag} ${text}`
+}
 
 const outDir = join(process.cwd(), "media/tour-voice")
 mkdirSync(outDir, { recursive: true })
@@ -50,7 +58,7 @@ for (const chapter of TUTORIAL_CHAPTERS) {
       durations[key] = probeDuration(file)
       continue
     }
-    const { audio } = await generateWithRetry(text)
+    const { audio } = await generateWithRetry(directed(text, index))
     writeFileSync(file, audio.uint8Array)
     durations[key] = probeDuration(file)
     await sleep(REQUEST_SPACING_MS)
