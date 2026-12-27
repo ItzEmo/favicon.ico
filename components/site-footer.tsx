@@ -18,6 +18,7 @@ const COLUMNS = [
   {
     title: "RESOURCES",
     links: [
+      { label: "Site Tour", href: "/tutorial" },
       { label: "Blog", href: "/blog" },
       { label: "Review Feed", href: "/feed" },
       { label: "Leaderboard", href: "/ranks" },

@@ -1618,3 +1618,19 @@ button.sched-card:hover .sched-card__icon {
   .arena-sfx-pill, .arena-sfx-bar { animation: none; }
   .arena-sfx-bar { height: 70%; }
   }
+
+/* Site tour player */
+.tutorial-fade { animation: tutorial-fade 500ms ease-out both; }
+@keyframes tutorial-fade { from { opacity: 0; } to { opacity: 1; } }
+.tutorial-seek { appearance: none; background: transparent; }
+.tutorial-seek::-webkit-slider-runnable-track { height: 100%; background: transparent; }
+.tutorial-seek::-moz-range-track { background: transparent; }
+.tutorial-seek::-webkit-slider-thumb {
+  appearance: none; width: 14px; height: 14px; margin-top: 1px; border-radius: 9999px;
+  background: var(--primary); box-shadow: 0 0 0 3px var(--card);
+}
+.tutorial-seek::-moz-range-thumb {
+  width: 14px; height: 14px; border: 0; border-radius: 9999px;
+  background: var(--primary); box-shadow: 0 0 0 3px var(--card);
+}
+.tutorial-seek:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 9999px; }
