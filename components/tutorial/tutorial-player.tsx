@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { MASCOT_HEIGHT, MASCOT_POSES, buildTimeline, formatTime } from "@/lib/tutorial-chapters"
+import tourVoice from "@/lib/tutorial-voice.json"
 
 const MOTION_CLASS: Record<string, string> = {
   wave: "mascot-wave",
@@ -35,11 +36,13 @@ const MOTION_CLASS: Record<string, string> = {
 }
 
 export function TutorialPlayer() {
-  const { lines, chapters, total } = useMemo(buildTimeline, [])
+  const { lines, chapters, total } = useMemo(() => buildTimeline(tourVoice.durations), [])
   const containerRef = useRef<HTMLDivElement>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [started, setStarted] = useState(false)
+  const [ended, setEnded] = useState(false)
   const [narration, setNarration] = useState(true)
   const [captions, setCaptions] = useState(true)
   const [fullscreen, setFullscreen] = useState(false)
@@ -48,44 +51,26 @@ export function TutorialPlayer() {
     0,
     lines.findIndex((l) => time >= l.start && time < l.end),
   )
-  const ended = time >= total
   const line = ended ? lines[lines.length - 1] : lines[lineIndex]
   const chapterIndex = line.chapterIndex
   const chapter = chapters[chapterIndex]
   const pose = MASCOT_POSES[chapter.pose]
 
   useEffect(() => {
-    if (!playing) return
+    const video = videoRef.current
+    if (!playing || !video) return
     let raf = 0
-    let last = performance.now()
-    const tick = (now: number) => {
-      const dt = (now - last) / 1000
-      last = now
-      setTime((t) => Math.min(total, t + dt))
+    const tick = () => {
+      setTime(video.currentTime)
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [playing, total])
+  }, [playing])
 
   useEffect(() => {
-    if (ended) setPlaying(false)
-  }, [ended])
-
-  useEffect(() => {
-    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined
-    if (!synth) return
-    synth.cancel()
-    if (!playing || !narration) return
-    const utterance = new SpeechSynthesisUtterance(lines[lineIndex].text)
-    utterance.lang = "en-US"
-    utterance.rate = 1.05
-    const voice = synth.getVoices().find((v) => v.lang.startsWith("en") && /male|david|daniel|guy/i.test(v.name))
-    if (voice) utterance.voice = voice
-    synth.speak(utterance)
-  }, [lineIndex, playing, narration, lines])
-
-  useEffect(() => () => window.speechSynthesis?.cancel(), [])
+    if (videoRef.current) videoRef.current.muted = !narration
+  }, [narration])
 
   useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement === containerRef.current)
@@ -93,20 +78,33 @@ export function TutorialPlayer() {
     return () => document.removeEventListener("fullscreenchange", onChange)
   }, [])
 
-  const togglePlay = useCallback(() => {
+  const play = useCallback(() => {
     setStarted(true)
+    videoRef.current?.play().catch(() => setPlaying(false))
+  }, [])
+
+  const togglePlay = useCallback(() => {
+    const video = videoRef.current
+    if (!video) return
     if (ended) {
+      video.currentTime = 0
       setTime(0)
-      setPlaying(true)
-      return
+      setEnded(false)
+      play()
+    } else if (video.paused) {
+      play()
+    } else {
+      video.pause()
     }
-    setPlaying((p) => !p)
-  }, [ended])
+  }, [ended, play])
 
   const seek = useCallback(
     (t: number) => {
+      const target = Math.min(Math.max(0, t), total - 0.05)
       setStarted(true)
-      setTime(Math.min(Math.max(0, t), total - 0.01))
+      setEnded(false)
+      setTime(target)
+      if (videoRef.current) videoRef.current.currentTime = target
     },
     [total],
   )
@@ -115,9 +113,9 @@ export function TutorialPlayer() {
     (index: number) => {
       const target = chapters[Math.min(Math.max(0, index), chapters.length - 1)]
       seek(target.start)
-      setPlaying(true)
+      play()
     },
-    [chapters, seek],
+    [chapters, seek, play],
   )
 
   const toggleFullscreen = useCallback(() => {
@@ -160,21 +158,24 @@ export function TutorialPlayer() {
         )}
       >
         <div className="relative aspect-video w-full overflow-hidden bg-background">
-          <div key={chapter.id} className="tutorial-fade absolute inset-0">
-            <Image
-              src={chapter.screen || "/placeholder.svg"}
-              alt={`Screenshot of the ${chapter.title} page`}
-              fill
-              sizes="(min-width: 1024px) 1024px, 100vw"
-              priority={chapterIndex === 0}
-              className={cn(
-                "object-cover object-top motion-safe:tutorial-pan",
-                chapter.side === "left" ? "origin-top-right" : "origin-top-left",
-              )}
-              style={{ animationPlayState: playing ? "running" : "paused" }}
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-background via-background/30 to-transparent" />
-          </div>
+          <video
+            ref={videoRef}
+            src="/tutorial/tour.mp4"
+            poster="/tutorial/tour-poster.jpg"
+            preload="metadata"
+            playsInline
+            aria-label="Narrated video walkthrough scrolling through every page of Emo's Radio"
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            onSeeked={(e) => setTime(e.currentTarget.currentTime)}
+            onEnded={() => {
+              setPlaying(false)
+              setEnded(true)
+              setTime(total)
+            }}
+            className="absolute inset-0 size-full object-cover"
+          />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-background/90 to-transparent" />
 
           <div className="absolute left-3 top-3 flex items-center gap-2 sm:left-5 sm:top-5">
             <span className="rounded-full bg-primary px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-widest text-primary-foreground sm:text-xs">

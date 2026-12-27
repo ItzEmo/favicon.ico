@@ -1622,13 +1622,6 @@ button.sched-card:hover .sched-card__icon {
 /* Site tour player */
 .tutorial-fade { animation: tutorial-fade 500ms ease-out both; }
 @keyframes tutorial-fade { from { opacity: 0; } to { opacity: 1; } }
-@utility tutorial-pan {
-  animation: tutorial-pan 14s ease-in-out both;
-}
-@keyframes tutorial-pan {
-  from { transform: scale(1.02) translateY(0); }
-  to { transform: scale(1.12) translateY(-3%); }
-}
 .tutorial-seek { appearance: none; background: transparent; }
 .tutorial-seek::-webkit-slider-runnable-track { height: 100%; background: transparent; }
 .tutorial-seek::-moz-range-track { background: transparent; }

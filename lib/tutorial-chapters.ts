@@ -33,7 +33,8 @@ export type TutorialChapter = {
   id: string
   title: string
   href: string
-  screen: string
+  capture: string
+  scroll?: "down" | "up"
   pose: MascotPose
   side: "left" | "right"
   lines: string[]
@@ -44,7 +45,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "welcome",
     title: "Welcome",
     href: "/",
-    screen: "/tutorial/home.webp",
+    capture: "home",
     pose: "wave",
     side: "right",
     lines: [
@@ -57,7 +58,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "queue",
     title: "The Queue",
     href: "/queue",
-    screen: "/tutorial/queue.webp",
+    capture: "queue",
     pose: "dj",
     side: "left",
     lines: [
@@ -70,7 +71,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "schedule",
     title: "Schedule",
     href: "/schedule",
-    screen: "/tutorial/schedule.webp",
+    capture: "schedule",
     pose: "point",
     side: "right",
     lines: [
@@ -82,7 +83,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "submit",
     title: "Submit a Track",
     href: "/submit",
-    screen: "/tutorial/submit.webp",
+    capture: "submit",
     pose: "submit",
     side: "left",
     lines: [
@@ -95,7 +96,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "vault",
     title: "The Vault",
     href: "/vault",
-    screen: "/tutorial/vault.webp",
+    capture: "vault",
     pose: "vault",
     side: "right",
     lines: [
@@ -107,7 +108,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "tools",
     title: "Producer Tools",
     href: "/tools",
-    screen: "/tutorial/tools.webp",
+    capture: "tools",
     pose: "tools",
     side: "left",
     lines: [
@@ -119,7 +120,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "mix-master",
     title: "Mix & Mastering",
     href: "/mix-master",
-    screen: "/tutorial/mix.webp",
+    capture: "mix-master",
     pose: "thumbs",
     side: "right",
     lines: [
@@ -131,7 +132,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "arena",
     title: "The Arena",
     href: "/arena",
-    screen: "/tutorial/arena.webp",
+    capture: "arena",
     pose: "arena",
     side: "left",
     lines: [
@@ -143,7 +144,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "ranks",
     title: "Ranks",
     href: "/ranks",
-    screen: "/tutorial/ranks.webp",
+    capture: "ranks",
     pose: "ranks",
     side: "right",
     lines: [
@@ -155,7 +156,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "feed",
     title: "The Feed",
     href: "/feed",
-    screen: "/tutorial/feed.webp",
+    capture: "feed",
     pose: "feed",
     side: "left",
     lines: [
@@ -167,7 +168,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "blog",
     title: "Blog",
     href: "/blog",
-    screen: "/tutorial/blog.webp",
+    capture: "blog",
     pose: "blog",
     side: "right",
     lines: ["The Blog has my notes on the scene, the craft, and what we're hearing on air."],
@@ -176,7 +177,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "account",
     title: "Your Account",
     href: "/sign-up",
-    screen: "/tutorial/account.webp",
+    capture: "account",
     pose: "point",
     side: "left",
     lines: [
@@ -188,16 +189,25 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: "outro",
     title: "See You Live",
     href: "/submit",
-    screen: "/tutorial/home.webp",
+    capture: "home",
+    scroll: "up",
     pose: "dance",
     side: "right",
     lines: ["That's the whole tour!", "Now go drop that heat. I'll see you in the queue."],
   },
 ]
 
-function lineDuration(text: string) {
-  const words = text.trim().split(/\s+/).length
-  return Math.max(3, words / 2.6 + 1.1)
+export const LINE_GAP = 0.45
+export const CHAPTER_TAIL = 0.6
+
+export type VoiceDurations = Record<string, number>
+
+export function voiceKey(chapterId: string, lineIndex: number) {
+  return `${chapterId}-${lineIndex}`
+}
+
+function estimatedDuration(text: string) {
+  return text.trim().split(/\s+/).length / 2.6 + 0.6
 }
 
 export type TimelineLine = {
@@ -210,17 +220,20 @@ export type TimelineLine = {
 
 export type TimelineChapter = TutorialChapter & { start: number; end: number }
 
-export function buildTimeline() {
+export function buildTimeline(durations: VoiceDurations) {
   const lines: TimelineLine[] = []
   const chapters: TimelineChapter[] = []
   let cursor = 0
   TUTORIAL_CHAPTERS.forEach((chapter, chapterIndex) => {
     const start = cursor
     chapter.lines.forEach((text, lineIndex) => {
-      const end = cursor + lineDuration(text)
+      const spoken = durations[voiceKey(chapter.id, lineIndex)] ?? estimatedDuration(text)
+      const end = cursor + spoken + LINE_GAP
       lines.push({ chapterIndex, lineIndex, text, start: cursor, end })
       cursor = end
     })
+    cursor += CHAPTER_TAIL
+    lines[lines.length - 1].end = cursor
     chapters.push({ ...chapter, start, end: cursor })
   })
   return { lines, chapters, total: cursor }
