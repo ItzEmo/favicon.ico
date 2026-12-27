@@ -4,26 +4,31 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { buildTimeline, voiceKey } from "../lib/tutorial-chapters.ts"
 
-// Vertical 9:16 for phones. Captures are full-page screenshots of a 360px-wide
-// viewport at 3x device scale, so every pixel constant below is 3x CSS pixels.
-const WIDTH = 1080
-const HEIGHT = 1920
+// TOUR_LAYOUT=mobile renders the vertical 9:16 cut from captures of a 360px-wide
+// viewport at 3x device scale (so its pixel constants are 3x CSS pixels);
+// the default renders the 16:9 desktop cut.
+const MOBILE = process.env.TOUR_LAYOUT === "mobile"
+const LAYOUT = MOBILE
+  ? { width: 1080, height: 1920, footerRoom: 2900, minScroll: 720, maxScrollSpeed: 900, captures: "/tmp/agent-browser/mobile", suffix: "-mobile" }
+  : { width: 1280, height: 720, footerRoom: 420, minScroll: 0, maxScrollSpeed: 520, captures: "/tmp/agent-browser", suffix: "" }
+const WIDTH = LAYOUT.width
+const HEIGHT = LAYOUT.height
 const FPS = 30
 const FADE = 0.35
 // Pixels of footer left unscrolled so chapters end on content, not link lists.
-const FOOTER_ROOM = 2900
-const MIN_SCROLL = 720
-const MAX_SCROLL_SPEED = 900
+const FOOTER_ROOM = LAYOUT.footerRoom
+const MIN_SCROLL = LAYOUT.minScroll
+const MAX_SCROLL_SPEED = LAYOUT.maxScrollSpeed
 
 const root = process.cwd()
-const captureDir = process.env.TOUR_CAPTURE_DIR ?? "/tmp/agent-browser/mobile"
+const captureDir = process.env.TOUR_CAPTURE_DIR ?? LAYOUT.captures
 const voiceDir = join(root, "media/tour-voice")
 const musicFile = join(root, "media/tour-music.mp3")
 const MUSIC_VOLUME = Number(process.env.TOUR_MUSIC_VOLUME ?? 0.22)
 const MUSIC_FADE_IN = 1.5
 const MUSIC_FADE_OUT = 3
-const outVideo = join(root, "public/tutorial/tour.mp4")
-const outPoster = join(root, "public/tutorial/tour-poster.jpg")
+const outVideo = join(root, `public/tutorial/tour${LAYOUT.suffix}.mp4`)
+const outPoster = join(root, `public/tutorial/tour${LAYOUT.suffix}-poster.jpg`)
 
 const { durations } = JSON.parse(readFileSync(join(root, "lib/tutorial-voice.json"), "utf8"))
 const { lines, chapters, total } = buildTimeline(durations)

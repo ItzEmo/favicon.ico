@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import {
@@ -35,10 +35,28 @@ const MOTION_CLASS: Record<string, string> = {
   thumbs: "mascot-thumbs",
 }
 
+const PHONE_QUERY = "(max-width: 767px)"
+
+function subscribePhone(onChange: () => void) {
+  const query = window.matchMedia(PHONE_QUERY)
+  query.addEventListener("change", onChange)
+  return () => query.removeEventListener("change", onChange)
+}
+
+function useIsPhone() {
+  return useSyncExternalStore(
+    subscribePhone,
+    () => window.matchMedia(PHONE_QUERY).matches,
+    () => false,
+  )
+}
+
 export function TutorialPlayer() {
   const { lines, chapters, total } = useMemo(() => buildTimeline(tourVoice.durations), [])
+  const isPhone = useIsPhone()
   const containerRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
+  const resumeRef = useRef<{ time: number; playing: boolean } | null>(null)
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [started, setStarted] = useState(false)
@@ -154,22 +172,35 @@ export function TutorialPlayer() {
         role="region"
         className={cn(
           "group relative flex w-full flex-col overflow-hidden border border-border bg-background outline-none focus-visible:ring-2 focus-visible:ring-primary",
-          fullscreen ? "h-full justify-center" : "mx-auto max-w-md rounded-2xl shadow-2xl shadow-primary/20",
+          fullscreen
+            ? "h-full justify-center"
+            : cn("rounded-2xl shadow-2xl shadow-primary/20", isPhone && "mx-auto max-w-md"),
         )}
       >
         <div
           className={cn(
-            "relative aspect-[9/16] overflow-hidden bg-background",
-            fullscreen ? "mx-auto h-full max-h-full" : "w-full",
+            "relative overflow-hidden bg-background",
+            isPhone ? "aspect-[9/16]" : "aspect-video",
+            isPhone && fullscreen ? "mx-auto h-full max-h-full" : "w-full",
           )}
         >
           <video
             ref={videoRef}
-            src="/tutorial/tour.mp4"
-            poster="/tutorial/tour-poster.jpg"
+            src={isPhone ? "/tutorial/tour-mobile.mp4" : "/tutorial/tour.mp4"}
+            poster={isPhone ? "/tutorial/tour-mobile-poster.jpg" : "/tutorial/tour-poster.jpg"}
             preload="metadata"
             playsInline
             aria-label="Narrated video walkthrough scrolling through every page of Emo's Radio"
+            onEmptied={(e) => {
+              if (started) resumeRef.current = { time, playing: !e.currentTarget.paused || playing }
+            }}
+            onLoadedMetadata={(e) => {
+              const resume = resumeRef.current
+              if (!resume) return
+              resumeRef.current = null
+              e.currentTarget.currentTime = resume.time
+              if (resume.playing) e.currentTarget.play().catch(() => setPlaying(false))
+            }}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
             onSeeked={(e) => setTime(e.currentTarget.currentTime)}
@@ -201,7 +232,7 @@ export function TutorialPlayer() {
                 chapter.side === "left" ? "left-2 flex-row sm:left-6" : "right-2 flex-row-reverse sm:right-6",
               )}
             >
-              <div key={`m-${chapter.id}`} className="h-28 shrink-0 sm:h-36" style={{ aspectRatio: `${pose.width} / ${MASCOT_HEIGHT}` }}>
+              <div key={`m-${chapter.id}`} className={cn("h-28 shrink-0", isPhone ? "sm:h-36" : "sm:h-44 lg:h-56")} style={{ aspectRatio: `${pose.width} / ${MASCOT_HEIGHT}` }}>
                 <Image
                   src={pose.src || "/placeholder.svg"}
                   alt=""
@@ -215,7 +246,10 @@ export function TutorialPlayer() {
                   key={`l-${lineIndex}`}
                   aria-live="polite"
                   className={cn(
-                    "mascot-bubble mb-16 max-w-[60%] rounded-2xl border border-primary/40 bg-card/95 px-3 py-2 text-xs font-medium leading-relaxed text-card-foreground shadow-lg backdrop-blur sm:mb-24 sm:px-4 sm:py-2.5 sm:text-sm",
+                    "mascot-bubble mb-16 max-w-[60%] rounded-2xl border border-primary/40 bg-card/95 px-3 py-2 text-xs font-medium leading-relaxed text-card-foreground shadow-lg backdrop-blur",
+                    isPhone
+                      ? "sm:mb-24 sm:px-4 sm:py-2.5 sm:text-sm"
+                      : "sm:mb-28 sm:max-w-md sm:px-5 sm:py-3 sm:text-base lg:mb-36",
                     chapter.side === "left" ? "rounded-bl-sm" : "rounded-br-sm",
                   )}
                 >
