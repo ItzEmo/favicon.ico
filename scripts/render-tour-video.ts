@@ -4,16 +4,19 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { buildTimeline, voiceKey } from "../lib/tutorial-chapters.ts"
 
-const WIDTH = 1280
-const HEIGHT = 720
+// Vertical 9:16 for phones. Captures are full-page screenshots of a 360px-wide
+// viewport at 3x device scale, so every pixel constant below is 3x CSS pixels.
+const WIDTH = 1080
+const HEIGHT = 1920
 const FPS = 30
 const FADE = 0.35
 // Pixels of footer left unscrolled so chapters end on content, not link lists.
-const FOOTER_ROOM = 420
-const MAX_SCROLL_SPEED = 520
+const FOOTER_ROOM = 2900
+const MIN_SCROLL = 720
+const MAX_SCROLL_SPEED = 900
 
 const root = process.cwd()
-const captureDir = process.env.TOUR_CAPTURE_DIR ?? "/tmp/agent-browser"
+const captureDir = process.env.TOUR_CAPTURE_DIR ?? "/tmp/agent-browser/mobile"
 const voiceDir = join(root, "media/tour-voice")
 const musicFile = join(root, "media/tour-music.mp3")
 const MUSIC_VOLUME = Number(process.env.TOUR_MUSIC_VOLUME ?? 0.22)
@@ -56,7 +59,7 @@ try {
     const travel = Math.max(0.5, seconds - hold - settle)
 
     const room = Math.max(0, imageHeight(capture) - HEIGHT)
-    const preferred = Math.max(room - FOOTER_ROOM, Math.min(room, 240))
+    const preferred = Math.max(room - FOOTER_ROOM, Math.min(room, MIN_SCROLL))
     const distance = Math.round(Math.min(room, preferred, MAX_SCROLL_SPEED * travel))
 
     const filter = [

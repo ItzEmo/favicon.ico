@@ -154,10 +154,15 @@ export function TutorialPlayer() {
         role="region"
         className={cn(
           "group relative flex w-full flex-col overflow-hidden border border-border bg-background outline-none focus-visible:ring-2 focus-visible:ring-primary",
-          fullscreen ? "h-full justify-center" : "rounded-2xl shadow-2xl shadow-primary/20",
+          fullscreen ? "h-full justify-center" : "mx-auto max-w-md rounded-2xl shadow-2xl shadow-primary/20",
         )}
       >
-        <div className="relative aspect-video w-full overflow-hidden bg-background">
+        <div
+          className={cn(
+            "relative aspect-[9/16] overflow-hidden bg-background",
+            fullscreen ? "mx-auto h-full max-h-full" : "w-full",
+          )}
+        >
           <video
             ref={videoRef}
             src="/tutorial/tour.mp4"
@@ -196,7 +201,7 @@ export function TutorialPlayer() {
                 chapter.side === "left" ? "left-2 flex-row sm:left-6" : "right-2 flex-row-reverse sm:right-6",
               )}
             >
-              <div key={`m-${chapter.id}`} className="h-28 shrink-0 sm:h-44 lg:h-56" style={{ aspectRatio: `${pose.width} / ${MASCOT_HEIGHT}` }}>
+              <div key={`m-${chapter.id}`} className="h-28 shrink-0 sm:h-36" style={{ aspectRatio: `${pose.width} / ${MASCOT_HEIGHT}` }}>
                 <Image
                   src={pose.src || "/placeholder.svg"}
                   alt=""
@@ -210,7 +215,7 @@ export function TutorialPlayer() {
                   key={`l-${lineIndex}`}
                   aria-live="polite"
                   className={cn(
-                    "mascot-bubble mb-16 max-w-[60%] rounded-2xl border border-primary/40 bg-card/95 px-3 py-2 text-xs font-medium leading-relaxed text-card-foreground shadow-lg backdrop-blur sm:mb-28 sm:max-w-md sm:px-5 sm:py-3 sm:text-base lg:mb-36",
+                    "mascot-bubble mb-16 max-w-[60%] rounded-2xl border border-primary/40 bg-card/95 px-3 py-2 text-xs font-medium leading-relaxed text-card-foreground shadow-lg backdrop-blur sm:mb-24 sm:px-4 sm:py-2.5 sm:text-sm",
                     chapter.side === "left" ? "rounded-bl-sm" : "rounded-br-sm",
                   )}
                 >
