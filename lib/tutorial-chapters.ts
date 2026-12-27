@@ -186,6 +186,32 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     ],
   },
   {
+    id: "links",
+    title: "Your Link Page",
+    href: "/account/profile",
+    capture: "links",
+    pose: "thumbs",
+    side: "right",
+    lines: [
+      "Once you're in, you get your own link page!",
+      "One link for everything: your latest release, streaming links, your Instagram, and up to seven custom links.",
+      "Pick a background, an accent color, and effects like rain, snow, or lightning to make it yours.",
+    ],
+  },
+  {
+    id: "coming-soon",
+    title: "Coming Soon",
+    href: "/account/profile",
+    capture: "links",
+    scroll: "up",
+    pose: "wave",
+    side: "left",
+    lines: [
+      "And there's more on the way!",
+      "New name fonts like 70s Disco and Air Travelers are dropping soon, plus a whole lot more. Stay tuned!",
+    ],
+  },
+  {
     id: "outro",
     title: "See You Live",
     href: "/submit",
