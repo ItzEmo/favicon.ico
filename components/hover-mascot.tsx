@@ -35,6 +35,7 @@ const ROUTE_POSES: [string, PoseName][] = [
   ["/arena", "arena"],
   ["/ranks", "ranks"],
   ["/feed", "feed"],
+  ["/tutorial", "wave"],
   ["/account", "point"],
   ["/sign-in", "point"],
   ["/admin", "tools"],

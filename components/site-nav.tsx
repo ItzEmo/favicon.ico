@@ -20,6 +20,7 @@ export const NAV_ITEMS = [
   { label: "ARENA", href: "/arena" },
   { label: "RANKS", href: "/ranks" },
   { label: "FEED", href: "/feed" },
+  { label: "TOUR", href: "/tutorial" },
   { label: "ACCOUNT", href: "/account" },
 ]
 
