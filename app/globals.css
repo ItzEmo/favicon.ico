@@ -1634,3 +1634,16 @@ button.sched-card:hover .sched-card__icon {
   background: var(--primary); box-shadow: 0 0 0 3px var(--card);
 }
 .tutorial-seek:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 9999px; }
+
+/* Snowflake cursor, enabled by SnowCursor once a real mouse moves. Text fields keep the I-beam. */
+html.snow-cursor,
+html.snow-cursor body,
+html.snow-cursor * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg stroke='%231a0f2e' stroke-width='4' stroke-linecap='round' fill='none'%3E%3Cpath d='M14 3v22M4.5 8.5l19 11M4.5 19.5l19-11'/%3E%3C/g%3E%3Cg stroke='%23f3efff' stroke-width='2' stroke-linecap='round' fill='none'%3E%3Cpath d='M14 3v22M4.5 8.5l19 11M4.5 19.5l19-11M11 4.5l3 2.5 3-2.5M11 23.5l3-2.5 3 2.5M4 12.5l3.6-1.4-.6-3.8M24 15.5l-3.6 1.4.6 3.8M4 15.5l3.6 1.4-.6 3.8M24 12.5l-3.6-1.4.6-3.8'/%3E%3C/g%3E%3Ccircle cx='14' cy='14' r='2' fill='%23b794ff'/%3E%3C/svg%3E") 14 14, auto;
+}
+html.snow-cursor :is(a, button, [role='button'], summary, label, select, input[type='checkbox'], input[type='radio'], input[type='range'], [data-slot='button']):not(:disabled) {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg stroke='%231a0f2e' stroke-width='4' stroke-linecap='round' fill='none'%3E%3Cpath d='M14 3v22M4.5 8.5l19 11M4.5 19.5l19-11'/%3E%3C/g%3E%3Cg stroke='%23d9c8ff' stroke-width='2' stroke-linecap='round' fill='none'%3E%3Cpath d='M14 3v22M4.5 8.5l19 11M4.5 19.5l19-11M11 4.5l3 2.5 3-2.5M11 23.5l3-2.5 3 2.5M4 12.5l3.6-1.4-.6-3.8M24 15.5l-3.6 1.4.6 3.8M4 15.5l3.6 1.4-.6 3.8M24 12.5l-3.6-1.4.6-3.8'/%3E%3C/g%3E%3Ccircle cx='14' cy='14' r='3' fill='%239b5cff'/%3E%3C/svg%3E") 14 14, pointer;
+}
+html.snow-cursor :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit']), textarea, [contenteditable='true']) {
+  cursor: text;
+}

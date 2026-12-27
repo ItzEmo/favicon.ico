@@ -5,6 +5,7 @@ import { Geist, Geist_Mono } from 'next/font/google'
 import { SiteNav } from '@/components/site-nav'
 import { SiteFooter } from '@/components/site-footer'
 import { HoverMascot } from '@/components/hover-mascot'
+import { SnowCursor } from '@/components/snow-cursor'
 import { isAdmin } from '@/lib/admin-auth'
 import { UnlockGate } from '@/components/unlock-gate'
 import { DjAudioProvider } from '@/components/dj-audio-provider'
@@ -103,6 +104,7 @@ export default async function RootLayout({
           </div>
         )}
         <HoverMascot />
+        <SnowCursor />
         <QueueAlert />
         <UnlockGate links={musicLinks} release={latestRelease} backgroundUrl={unlockBg ?? DEFAULT_UNLOCK_BG} />
         {process.env.NODE_ENV === 'production' && <Analytics />}
