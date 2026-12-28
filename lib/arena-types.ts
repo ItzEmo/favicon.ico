@@ -69,10 +69,49 @@ export interface ArenaTally {
   b: number
 }
 
+// Songs for rounds 2 and up. Round 1 is the song on the entrant itself.
+export interface ArenaRoundSong {
+  entrantId: number
+  round: number
+  songTitle: string
+  songUrl: string | null
+  songPath?: string | null
+}
+
+export function songForRound<E extends ArenaEntrant>(
+  entrant: E | undefined,
+  round: number,
+  songs: ArenaRoundSong[] | undefined,
+): E | undefined {
+  if (!entrant || round <= 1) return entrant
+  const s = songs?.find((x) => x.entrantId === entrant.id && x.round === round)
+  return s ? { ...entrant, songTitle: s.songTitle, songUrl: s.songUrl } : entrant
+}
+
+// A song is locked once the artist's previous battle is over (round 1 locks
+// when the battles start), or once its own battle is on stage.
+export function isSongRoundLocked(
+  status: ArenaStatus,
+  matches: ArenaMatch[],
+  entrantId: number,
+  round: number,
+): boolean {
+  if (status === "done") return true
+  const mine = (r: number) => matches.find((m) => m.round === r && (m.aId === entrantId || m.bId === entrantId))
+  const own = mine(round)
+  if (own && own.status !== "pending") return true
+  if (round <= 1) return status === "live"
+  const prev = mine(round - 1)
+  const prevWasBattle = prev && prev.aId != null && prev.bId != null
+  if (prevWasBattle) return prev.status === "done"
+  return isSongRoundLocked(status, matches, entrantId, round - 1)
+}
+
 export interface ArenaState<E extends ArenaEntrant = ArenaEntrant> {
   tournament: ArenaTournament | null
   entrants: E[]
   matches: ArenaMatch[]
+  songs: ArenaRoundSong[]
   // Crowd votes for the battle that is on stage, if any.
   tally: ArenaTally | null
   serverTime: string

@@ -8,11 +8,12 @@ import type {
   ArenaCue,
   ArenaEntrant,
   ArenaMatch,
+  ArenaRoundSong,
   ArenaState,
   ArenaStatus,
   ArenaTournament,
 } from "@/lib/arena-types"
-import { potFromPaidCents } from "@/lib/arena-types"
+import { isSongRoundLocked, potFromPaidCents, totalRounds } from "@/lib/arena-types"
 
 type Row = Record<string, unknown>
 
@@ -66,22 +67,35 @@ async function load(admin: boolean): Promise<ArenaState<ArenaAdminEntrant>> {
     SELECT t.*, (SELECT coalesce(sum(e.amount_cents), 0)::int FROM arena_entrants e WHERE e.tournament_id = t.id) AS paid_cents
     FROM arena_tournaments t ORDER BY t.id DESC LIMIT 1`
   const serverTime = new Date().toISOString()
-  if (!t) return { tournament: null, entrants: [], matches: [], tally: null, serverTime }
+  if (!t) return { tournament: null, entrants: [], matches: [], songs: [], tally: null, serverTime }
   const tournament = toTournament(t)
-  const [entrants, matches, tally] = await Promise.all([
+  const [entrants, matchRows, songRows, tally] = await Promise.all([
     sql`SELECT * FROM arena_entrants WHERE tournament_id = ${t.id} ORDER BY seed NULLS LAST, created_at, id`,
     sql`SELECT * FROM arena_matches WHERE tournament_id = ${t.id} ORDER BY round, slot`,
+    sql`SELECT s.* FROM arena_entrant_songs s JOIN arena_entrants e ON e.id = s.entrant_id
+        WHERE e.tournament_id = ${t.id} AND s.round <= ${totalRounds(tournament.size)} ORDER BY s.round`,
     tournament.liveMatchId ? getMatchTally(tournament.liveMatchId) : Promise.resolve(null),
   ])
+  const matches = matchRows.map(toMatch)
+  const songs: ArenaRoundSong[] = songRows
+    .map((s) => ({
+      entrantId: Number(s.entrant_id),
+      round: Number(s.round),
+      songTitle: String(s.song_title),
+      songUrl: (s.song_url as string | null) ?? null,
+      songPath: admin ? ((s.song_path as string | null) ?? null) : undefined,
+    }))
+    .filter((s) => admin || isSongRoundLocked(tournament.status, matches, s.entrantId, s.round))
   return {
     tournament,
     tally,
+    songs,
     entrants: entrants.map((e) => ({
       ...toEntrant(e),
       contact: admin ? ((e.contact as string | null) ?? null) : null,
     songPath: admin ? ((e.song_path as string | null) ?? null) : null,
     })),
-    matches: matches.map(toMatch),
+    matches,
     serverTime,
   }
 }
@@ -89,7 +103,11 @@ async function load(admin: boolean): Promise<ArenaState<ArenaAdminEntrant>> {
 // Public view: no contact details ever leave the server.
 export async function getArenaState(): Promise<ArenaState> {
   const state = await load(false)
-  return { ...state, entrants: state.entrants.map(({ contact: _contact, songPath: _songPath, ...e }) => e) }
+  return {
+    ...state,
+    entrants: state.entrants.map(({ contact: _contact, songPath: _songPath, ...e }) => e),
+    songs: state.songs.map(({ songPath: _songPath, ...s }) => s),
+  }
 }
 
 export async function getAdminArenaState(): Promise<ArenaState<ArenaAdminEntrant>> {

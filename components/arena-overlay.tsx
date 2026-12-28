@@ -4,7 +4,16 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties }
 import useSWR from "swr"
 import { Swords, Timer, VolumeX, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { formatClock, roundName, votePercent, type ArenaCue, type ArenaState, type ArenaTally } from "@/lib/arena-types"
+import {
+  formatClock,
+  roundName,
+  songForRound,
+  totalRounds,
+  votePercent,
+  type ArenaCue,
+  type ArenaState,
+  type ArenaTally,
+} from "@/lib/arena-types"
 import { useSuddenDeathSting, useVoteCountdown } from "@/components/battle-vote"
 import { ArenaBracket } from "@/components/arena-bracket"
 import { CUE_DURATION, ChampionScene, ClashScene, IntroScene, WinnerScene } from "@/components/arena-scenes"
@@ -102,12 +111,13 @@ export function ArenaOverlay({
 
   const byId = new Map(data.entrants.map((e) => [e.id, e]))
   const focus = data.matches.find((m) => m.id === t.liveMatchId)
-  const a = focus?.aId ? byId.get(focus.aId) : undefined
-  const b = focus?.bId ? byId.get(focus.bId) : undefined
+  const focusRound = focus?.round ?? 1
+  const a = songForRound(focus?.aId ? byId.get(focus.aId) : undefined, focusRound, data.songs)
+  const b = songForRound(focus?.bId ? byId.get(focus.bId) : undefined, focusRound, data.songs)
   const label = focus ? roundName(focus.round, t.size) : ""
-  const winner = focus?.winnerId ? byId.get(focus.winnerId) : undefined
+  const winner = focus?.winnerId ? (focus.winnerId === focus.aId ? a : b) : undefined
   const loser = focus?.winnerId ? (focus.winnerId === focus.aId ? b : a) : undefined
-  const champion = t.championId ? byId.get(t.championId) : undefined
+  const champion = songForRound(t.championId ? byId.get(t.championId) : undefined, totalRounds(t.size), data.songs)
 
   const scene = playing?.cue
   const showMatchup =
