@@ -6,6 +6,7 @@ import { isLineId } from "@/lib/lines"
 import { catalogAmount, catalogKeyForLine } from "@/lib/stripe-catalog"
 
 const BOOST_CENTS = 500
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function expectedAmount(action: string, line: string | undefined): number | null {
   if (action === "boost") return catalogAmount("queue_boost")
@@ -47,6 +48,41 @@ export async function applyPaidSession(session: Stripe.Checkout.Session): Promis
       SET status = 'paid', paid_at = now(), session_id = ${session.id}
       WHERE id = ${orderId} AND status = 'pending'
         AND EXISTS (SELECT 1 FROM claim)
+    `
+    return true
+  }
+
+  if (metadata.action === "arena_entry") {
+    const entryId = metadata.entryId
+    if (
+      !entryId ||
+      !UUID_RE.test(entryId) ||
+      session.amount_total !== catalogAmount("arena_entry") ||
+      session.currency !== "usd"
+    ) {
+      return false
+    }
+    // The paid amount is recorded on the entrant so the prize pot is the sum
+    // of what was actually collected, not a count times the current price.
+    await sql`
+      WITH claim AS (
+        INSERT INTO processed_payments (session_id, track_id, action)
+        VALUES (${session.id}, ${entryId}, 'arena_entry')
+        ON CONFLICT (session_id) DO NOTHING
+        RETURNING 1
+      ),
+      paid AS (
+        UPDATE arena_pending_entries
+        SET status = 'paid', paid_at = now(), session_id = ${session.id}
+        WHERE id = ${entryId}::uuid AND status IN ('pending', 'abandoned')
+          AND EXISTS (SELECT 1 FROM claim)
+        RETURNING *
+      )
+      INSERT INTO arena_entrants (tournament_id, artist_name, song_title, song_url, contact, ip_hash, amount_cents, seed)
+      SELECT paid.tournament_id, paid.artist_name, paid.song_title, paid.song_url, paid.contact, paid.ip_hash,
+             ${session.amount_total},
+             (SELECT coalesce(max(seed), 0) + 1 FROM arena_entrants WHERE tournament_id = paid.tournament_id)
+      FROM paid
     `
     return true
   }

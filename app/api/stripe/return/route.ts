@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache"
 import { stripe } from "@/lib/stripe"
 import { applyPaidSession } from "@/lib/apply-payment"
 
-const ALLOWED_RETURN_PATHS = new Set(["/queue", "/mix-master"])
+const ALLOWED_RETURN_PATHS = new Set(["/queue", "/mix-master", "/arena"])
 
 // Landing point for redirect-based payment methods (e.g. Cash App Pay).
 // Re-fetches the session from Stripe so payment can't be faked from the URL;

@@ -11,7 +11,7 @@ export const CHECKOUT_PAYMENT_METHODS: Stripe.Checkout.SessionCreateParams.Payme
 ]
 
 // Cash App Pay leaves the page to approve, so embedded Checkout needs a return URL.
-export async function checkoutReturnUrl(nextPath: "/queue" | "/mix-master") {
+export async function checkoutReturnUrl(nextPath: "/queue" | "/mix-master" | "/arena") {
   const { headers } = await import("next/headers")
   const h = await headers()
   const host = h.get("x-forwarded-host") ?? h.get("host")

@@ -2,6 +2,7 @@ import "server-only"
 
 import { stripe } from "@/lib/stripe"
 import { BOOST_PRICE_IN_CENTS, LINES, type LineId } from "@/lib/lines"
+import { ARENA_ENTRY_CENTS, ARENA_POT_PERCENT } from "@/lib/arena-types"
 
 // Every paid thing the site sells, organized as real Stripe Products + Prices.
 // Prices are found by lookup_key, so the same code works in test and live mode:
@@ -14,6 +15,7 @@ export type CatalogKey =
   | "line_boost"
   | "queue_boost"
   | "mix_master"
+  | "arena_entry"
 
 export const MIX_MASTER_PRICE_IN_CENTS = 3000
 
@@ -48,6 +50,11 @@ const CATALOG: Record<CatalogKey, CatalogEntry> = {
     productName: "Mix & Mastering",
     description: "An exclusive Mix & Master by ItzEmo himself.",
     amount: MIX_MASTER_PRICE_IN_CENTS,
+  },
+  arena_entry: {
+    productName: "Arena Battles Entry",
+    description: `One spot in the Arena bracket. ${ARENA_POT_PERCENT}% of every entry fee goes to the champion's prize pot.`,
+    amount: ARENA_ENTRY_CENTS,
   },
 }
 

@@ -11,7 +11,10 @@ import { pool, sql } from "@/lib/db"
 import { requireAdmin } from "@/lib/admin-auth"
 import { getSubmitterIpHash } from "@/lib/submission-limit"
 import { firstRoundPairs, planBracket } from "@/lib/arena-bracket"
+import { CHECKOUT_PAYMENT_METHODS, checkoutReturnUrl, stripe } from "@/lib/stripe"
+import { getCatalogPriceId } from "@/lib/stripe-catalog"
 import {
+  ARENA_ENTRY_CENTS,
   ARENA_SIZES,
   minEntrants,
   totalRounds,
@@ -69,12 +72,23 @@ async function inTransaction<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
 
 // ---------- Public ----------
 
-export async function signUpForArena(input: {
+export type ArenaCheckoutResult =
+  | { ok: true; clientSecret: string; sessionId: string; publishableKey: string }
+  | { ok: false; error: string }
+
+// Stripe's shortest allowed Checkout lifetime is 30 minutes; the held spot
+// outlives it slightly so a payment finished at the last second still lands.
+const CHECKOUT_MINUTES = 31
+const HOLD_MINUTES = 35
+
+export async function createArenaEntryCheckout(input: {
   artistName: unknown
   songTitle: unknown
   songUrl: unknown
   contact: unknown
-}): Promise<ArenaResult> {
+  acceptedPotTerms: unknown
+}): Promise<ArenaCheckoutResult> {
+  if (input.acceptedPotTerms !== true) return { ok: false, error: "Please agree to the prize pot terms first." }
   const artistName = clean(input.artistName, MAX_NAME)
   const songTitle = clean(input.songTitle, MAX_TITLE)
   const contact = clean(input.contact, MAX_CONTACT) || null
@@ -83,19 +97,32 @@ export async function signUpForArena(input: {
   if (!artistName || !songTitle) return { ok: false, error: "Artist name and song title are required." }
   if (rawUrl && !songUrl) return { ok: false, error: "That song link doesn't look right." }
 
-  const ipHash = await getSubmitterIpHash()
+  const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+  if (!publishableKey) return { ok: false, error: "Payments aren't set up yet." }
 
-  return inTransaction(async (c) => {
+  const ipHash = await getSubmitterIpHash()
+  const entryId = crypto.randomUUID()
+
+  const reserved = await inTransaction(async (c): Promise<ArenaResult> => {
     const { rows } = await c.query(
       "SELECT id, size, signups_open, status FROM arena_tournaments ORDER BY id DESC LIMIT 1 FOR UPDATE",
     )
     const t = rows[0]
     if (!t || !t.signups_open || t.status !== "signups") return { ok: false, error: "Sign-ups are closed right now." }
 
-    const { rows: countRows } = await c.query("SELECT count(*)::int AS n FROM arena_entrants WHERE tournament_id = $1", [
-      t.id,
-    ])
-    if (countRows[0].n >= t.size) return { ok: false, error: "The bracket is full." }
+    await c.query(
+      "UPDATE arena_pending_entries SET status = 'abandoned' WHERE tournament_id = $1 AND status = 'pending' AND expires_at < now()",
+      [t.id],
+    )
+
+    const { rows: countRows } = await c.query(
+      `SELECT (SELECT count(*) FROM arena_entrants WHERE tournament_id = $1)
+            + (SELECT count(*) FROM arena_pending_entries WHERE tournament_id = $1 AND status = 'pending') AS n`,
+      [t.id],
+    )
+    if (Number(countRows[0].n) >= t.size) {
+      return { ok: false, error: "The bracket is full (or the last spots are being paid for). Try again in a few minutes." }
+    }
 
     const { rows: dupes } = await c.query(
       "SELECT 1 FROM arena_entrants WHERE tournament_id = $1 AND (lower(artist_name) = lower($2) OR ($3::text IS NOT NULL AND ip_hash = $3)) LIMIT 1",
@@ -103,15 +130,50 @@ export async function signUpForArena(input: {
     )
     if (dupes.length) return { ok: false, error: "You're already signed up for this battle." }
 
+    // A visitor who backs out of checkout and tries again replaces their own hold.
+    if (ipHash) {
+      await c.query(
+        "UPDATE arena_pending_entries SET status = 'abandoned' WHERE tournament_id = $1 AND status = 'pending' AND ip_hash = $2",
+        [t.id, ipHash],
+      )
+    }
+
     await c.query(
-      `INSERT INTO arena_entrants (tournament_id, artist_name, song_title, song_url, contact, ip_hash, seed)
-       VALUES ($1, $2, $3, $4, $5, $6,
-         (SELECT coalesce(max(seed), 0) + 1 FROM arena_entrants WHERE tournament_id = $1))`,
-      [t.id, artistName, songTitle, songUrl, contact, ipHash],
+      `INSERT INTO arena_pending_entries
+         (id, tournament_id, artist_name, song_title, song_url, contact, ip_hash, amount_cents, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9))`,
+      [entryId, t.id, artistName, songTitle, songUrl, contact, ipHash, ARENA_ENTRY_CENTS, HOLD_MINUTES],
     )
-    refresh()
     return { ok: true }
   })
+  if (!reserved.ok) return { ok: false, error: reserved.error ?? "Couldn't hold your spot." }
+
+  try {
+    const price = await getCatalogPriceId("arena_entry")
+    const metadata = { action: "arena_entry", entryId, name: artistName.slice(0, 80) }
+    const checkout = await stripe.checkout.sessions.create(
+      {
+        ui_mode: "embedded_page",
+        redirect_on_completion: "if_required",
+        return_url: await checkoutReturnUrl("/arena"),
+        mode: "payment",
+        payment_method_types: CHECKOUT_PAYMENT_METHODS,
+        line_items: [{ price, quantity: 1 }],
+        client_reference_id: entryId,
+        expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_MINUTES * 60,
+        metadata,
+        payment_intent_data: { description: `Arena Battles entry for ${artistName.slice(0, 80)}`, metadata },
+      },
+      { idempotencyKey: `arena_entry_${entryId}` },
+    )
+    if (!checkout.client_secret) throw new Error("Missing client secret")
+    await sql`UPDATE arena_pending_entries SET session_id = ${checkout.id} WHERE id = ${entryId}::uuid`
+    return { ok: true, clientSecret: checkout.client_secret, sessionId: checkout.id, publishableKey }
+  } catch (err) {
+    console.error("[arena] checkout failed", err)
+    await sql`UPDATE arena_pending_entries SET status = 'abandoned' WHERE id = ${entryId}::uuid AND status = 'pending'`
+    return { ok: false, error: "Couldn't start checkout. Please try again." }
+  }
 }
 
 // Signed-in visitors get one vote per battle; voting again switches sides.

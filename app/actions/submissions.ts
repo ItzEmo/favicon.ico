@@ -385,5 +385,9 @@ export async function confirmPayment(sessionId: string): Promise<{ ok: boolean }
   const session = await stripe.checkout.sessions.retrieve(sessionId)
   const ok = await applyPaidSession(session)
   revalidatePath("/queue")
+  if (session.metadata?.action === "arena_entry") {
+    revalidatePath("/arena")
+    revalidatePath("/admin")
+  }
   return { ok }
 }

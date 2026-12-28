@@ -15,6 +15,18 @@ export interface ArenaTournament {
   championId: number | null
   cue: ArenaCue | null
   cueAt: string | null
+  potCents: number
+}
+
+export const ARENA_ENTRY_CENTS = 1500
+export const ARENA_POT_PERCENT = 75
+
+export function potFromPaidCents(paidCents: number): number {
+  return Math.floor((paidCents * ARENA_POT_PERCENT) / 100)
+}
+
+export function formatUsd(cents: number): string {
+  return `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`
 }
 
 export interface ArenaEntrant {
