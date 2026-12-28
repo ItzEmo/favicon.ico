@@ -35,13 +35,22 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
   const [now, setNow] = useState<number | null>(null)
 
   useEffect(() => {
-    setNow(Date.now())
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [])
+    let id: ReturnType<typeof setTimeout>
+    // Schedule each tick on the exact boundary where the seconds digit changes,
+    // so the glow pulse (restarted per tick) lands with the number flip.
+    const tick = () => {
+      const current = Date.now()
+      setNow(current)
+      const untilNextSecond = (target - current) % 1000
+      id = setTimeout(tick, (untilNextSecond > 0 ? untilNextSecond : 1000) + 5)
+    }
+    tick()
+    return () => clearTimeout(id)
+  }, [target])
 
   const released = now !== null && now >= target
   const parts = now === null ? null : split(target - now)
+  const tickKey = now === null ? "pending" : Math.floor((target - now) / 1000)
   // Server and first client render share a fixed UTC string; local time is shown once mounted.
   const releaseDate = new Date(endsAt).toLocaleString(now === null ? "en-US" : undefined, {
   dateStyle: "medium",
@@ -93,7 +102,7 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
                 >
                   {displayParts.map(({ label, value }) => (
                     <span key={label} className="flex items-baseline gap-0.5">
-                      <span className="text-lg font-bold text-foreground countdown-glow sm:text-xl">
+                      <span key={tickKey} className="text-lg font-bold text-foreground countdown-glow sm:text-xl">
                         {value === null ? "--" : String(value).padStart(2, "0")}
                       </span>
                       <span className="text-[11px] font-bold uppercase text-muted-foreground">
@@ -191,6 +200,7 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
                   )}
                 >
                   <span
+                    key={tickKey}
                     className={cn(
                       "font-mono font-bold tabular-nums text-foreground countdown-glow",
                       compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl",
