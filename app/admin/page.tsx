@@ -218,7 +218,7 @@ async function SectionContent({ section }: { section: SectionId }) {
             title="Arena Battles"
             note="Choose how many artists, take sign-ups, build the bracket, then run each battle live on stream."
           />
-          <AdminArenaTournament initial={arena} origin={origin} />
+          <AdminArenaTournament initial={arena} origin={origin} voteKey={getVoteKey()} />
           <SectionHeading
             icon={Swords}
             title="Head-to-head votes"

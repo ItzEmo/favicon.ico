@@ -121,7 +121,7 @@ export function ArenaOverlay({
   return (
     <>
       {showBracket ? (
-        <div className="arena-rise fixed inset-x-8 bottom-8 flex flex-col gap-3 rounded-3xl bg-background/70 p-5 shadow-2xl shadow-primary/30 backdrop-blur-md">
+        <div className="arena-rise fixed inset-x-8 bottom-8 flex flex-col gap-3 bg-transparent">
           <div className="flex items-center gap-2">
             <Swords className="size-4 text-primary" aria-hidden="true" />
             <span className="text-sm font-black uppercase tracking-[0.3em] text-foreground">{t.name}</span>
