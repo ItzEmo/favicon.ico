@@ -102,7 +102,7 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
                 >
                   {displayParts.map(({ label, value }) => (
                     <span key={label} className="flex items-baseline gap-0.5">
-                      <span key={tickKey} className="text-lg font-bold text-foreground countdown-glow sm:text-xl">
+                      <span key={tickKey} className="text-lg font-bold text-foreground countdown-glow sm:text-xl md:text-2xl">
                         {value === null ? "--" : String(value).padStart(2, "0")}
                       </span>
                       <span className="text-[11px] font-bold uppercase text-muted-foreground">
