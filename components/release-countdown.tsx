@@ -98,7 +98,7 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
                   role="timer"
                   aria-live="off"
                   aria-label={`Time until ${title} releases`}
-                  className="flex items-baseline gap-2.5 font-mono tabular-nums sm:gap-3"
+                  className="flex w-full items-baseline justify-between gap-1 font-mono tabular-nums"
                 >
                   {displayParts.map(({ label, value }) => (
                     <span key={label} className="flex items-baseline gap-0.5">
