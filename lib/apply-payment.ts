@@ -78,8 +78,8 @@ export async function applyPaidSession(session: Stripe.Checkout.Session): Promis
           AND EXISTS (SELECT 1 FROM claim)
         RETURNING *
       )
-      INSERT INTO arena_entrants (tournament_id, artist_name, song_title, song_url, contact, ip_hash, amount_cents, seed)
-      SELECT paid.tournament_id, paid.artist_name, paid.song_title, paid.song_url, paid.contact, paid.ip_hash,
+      INSERT INTO arena_entrants (tournament_id, artist_name, song_title, song_url, song_path, contact, ip_hash, amount_cents, seed)
+      SELECT paid.tournament_id, paid.artist_name, paid.song_title, paid.song_url, paid.song_path, paid.contact, paid.ip_hash,
              ${session.amount_total},
              (SELECT coalesce(max(seed), 0) + 1 FROM arena_entrants WHERE tournament_id = paid.tournament_id)
       FROM paid

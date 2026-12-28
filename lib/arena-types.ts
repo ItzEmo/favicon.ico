@@ -39,6 +39,7 @@ export interface ArenaEntrant {
 
 export interface ArenaAdminEntrant extends ArenaEntrant {
   contact: string | null
+  songPath: string | null
 }
 
 export interface ArenaMatch {

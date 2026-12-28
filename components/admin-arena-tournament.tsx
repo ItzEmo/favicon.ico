@@ -22,6 +22,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { previewArenaSfx } from "@/lib/arena-sfx"
+import { arenaSongUrl } from "@/lib/arena-song"
 import { cn } from "@/lib/utils"
 import {
   ARENA_SIZES,
@@ -383,6 +384,15 @@ function Entrants({ state, run }: { state: State; run: Run }) {
                   )}
                   {e.contact ? ` · ${e.contact}` : ""}
                 </span>
+                {e.songPath ? (
+                  <audio
+                    controls
+                    preload="none"
+                    src={arenaSongUrl(e.songPath)}
+                    className="mt-1 h-8 w-full max-w-xs"
+                    aria-label={`${e.artistName} – ${e.songTitle}`}
+                  />
+                ) : null}
               </div>
               {editable ? (
                 <div className="flex shrink-0 items-center gap-1">
