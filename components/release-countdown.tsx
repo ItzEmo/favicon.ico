@@ -52,13 +52,16 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
   return (
     <section
       aria-labelledby="release-countdown-title"
-      className={cn("mx-auto w-full", !compact && "max-w-4xl px-4 py-12 sm:px-6")}
+      className={cn(
+        "mx-auto w-full",
+        compact ? "max-w-sm" : "max-w-4xl px-4 py-12 sm:px-6",
+      )}
     >
       <div
         className={cn(
           "flex flex-col items-center",
           compact
-            ? "gap-5 rounded-3xl border border-foreground/20 bg-background/40 p-5 backdrop-blur-md"
+            ? "w-full gap-4 rounded-3xl border border-foreground/20 bg-background/40 p-4 backdrop-blur-md sm:gap-5 sm:p-5"
             : "gap-6 rounded-3xl border border-border bg-card p-5 sm:flex-row sm:items-stretch sm:gap-8 sm:p-6",
         )}
       >
@@ -79,7 +82,8 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
 
         <div
           className={cn(
-            "flex w-full flex-col items-center justify-center gap-5 text-center",
+            "flex w-full flex-col items-center justify-center gap-4 text-center sm:gap-5",
+            compact && "max-w-full",
             !compact && "sm:items-start sm:text-left",
           )}
         >
