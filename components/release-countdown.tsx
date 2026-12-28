@@ -93,7 +93,7 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
                 >
                   {displayParts.map(({ label, value }) => (
                     <span key={label} className="flex items-baseline gap-0.5">
-                      <span className="text-lg font-bold text-foreground sm:text-xl">
+                      <span className="text-lg font-bold text-foreground [text-shadow:0_0_6px_color-mix(in_oklab,var(--primary)_90%,transparent),0_0_16px_color-mix(in_oklab,var(--primary)_60%,transparent)] sm:text-xl">
                         {value === null ? "--" : String(value).padStart(2, "0")}
                       </span>
                       <span className="text-[11px] font-bold uppercase text-muted-foreground">
@@ -192,7 +192,7 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
                 >
                   <span
                     className={cn(
-                      "font-mono font-bold tabular-nums text-foreground",
+                      "font-mono font-bold tabular-nums text-foreground [text-shadow:0_0_6px_color-mix(in_oklab,var(--primary)_90%,transparent),0_0_16px_color-mix(in_oklab,var(--primary)_60%,transparent)]",
                       compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl",
                     )}
                   >
