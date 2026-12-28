@@ -1,12 +1,10 @@
 "use client"
 
-import type { CSSProperties } from "react"
-import { useEffect, useRef } from "react"
+import { useEffect, useId, useRef } from "react"
 
 type Star = { x: number; y: number; z: number; hue: number; sparkle: boolean }
 
 type GlossyStar = {
-  src: string
   className: string
   depth: number
   rotate: number
@@ -19,13 +17,35 @@ const STAR_COUNT = 220
 const SPEED = 0.06
 const PARALLAX_PX = 28
 const TILT_DEG = 4
-const CLUSTER_DEPTH = 1.9
 
 const GLOSSY_STARS: GlossyStar[] = [
-  { src: "/images/stars/star-a.webp", className: "void-star--a", depth: 2.1, rotate: 0, floatAmp: 10, floatSpeed: 0.5, phase: 0 },
-  { src: "/images/stars/star-b.webp", className: "void-star--b", depth: 2.5, rotate: 0, floatAmp: 8, floatSpeed: 0.66, phase: 1.9 },
-  { src: "/images/stars/star-c.webp", className: "void-star--c", depth: 2.9, rotate: 0, floatAmp: 7, floatSpeed: 0.8, phase: 3.4 },
+  { className: "void-star--a", depth: 2.2, rotate: -8, floatAmp: 12, floatSpeed: 0.55, phase: 0 },
+  { className: "void-star--b", depth: 2.6, rotate: 7, floatAmp: 9, floatSpeed: 0.7, phase: 1.9 },
+  { className: "void-star--c", depth: 1.8, rotate: 4, floatAmp: 11, floatSpeed: 0.48, phase: 3.4 },
 ]
+
+// Slim, deeply concave arms like the reference artwork.
+const STAR_PATH = "M50 2 C54 36 64 46 98 50 C64 54 54 64 50 98 C46 64 36 54 2 50 C36 46 46 36 50 2Z"
+
+// Each arm is split along its ridge into two bevelled faces; a face's normal points toward its valley.
+const FACETS = [-90, 0, 90, 180].flatMap((tip) =>
+  [-1, 1].map((side) => {
+    const toPoint = (deg: number, r: number) => {
+      const rad = (deg * Math.PI) / 180
+      return `${(50 + Math.cos(rad) * r).toFixed(2)},${(50 + Math.sin(rad) * r).toFixed(2)}`
+    }
+    const normal = ((tip + side * 90) * Math.PI) / 180
+    return {
+      points: `50,50 ${toPoint(tip, 80)} ${toPoint(tip + side * 45, 80)}`,
+      nx: Math.cos(normal),
+      ny: Math.sin(normal),
+    }
+  }),
+)
+const RIDGES = [-90, 0, 90, 180].map((deg) => {
+  const rad = (deg * Math.PI) / 180
+  return { x: 50 + Math.cos(rad) * 44, y: 50 + Math.sin(rad) * 44 }
+})
 
 function makeStar(z = Math.random()): Star {
   return {
@@ -38,14 +58,18 @@ function makeStar(z = Math.random()): Star {
 }
 
 export function VoidBackground() {
+  const uid = useId().replace(/:/g, "")
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const imageRef = useRef<HTMLDivElement>(null)
   const smokeRefs = useRef<(HTMLDivElement | null)[]>([])
   const lightRef = useRef<HTMLDivElement>(null)
-  const clusterSmokeRef = useRef<HTMLDivElement>(null)
   const anchorRefs = useRef<(HTMLDivElement | null)[]>([])
   const bodyRefs = useRef<(HTMLDivElement | null)[]>([])
   const shadowRefs = useRef<(HTMLDivElement | null)[]>([])
+  const shadeRefs = useRef<(SVGLinearGradientElement | null)[]>([])
+  const rimRefs = useRef<(SVGLinearGradientElement | null)[]>([])
+  const glossRefs = useRef<(SVGRadialGradientElement | null)[]>([])
+  const facetRefs = useRef<(SVGPolygonElement | null)[][]>([])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -88,11 +112,6 @@ export function VoidBackground() {
       const lightY = ((current.y + 1) / 2) * height
       const reach = Math.max(width, height) * 1.2
 
-      const clusterSmoke = clusterSmokeRef.current
-      if (clusterSmoke) {
-        clusterSmoke.style.transform = `translate3d(${-current.x * PARALLAX_PX * CLUSTER_DEPTH}px, ${-current.y * PARALLAX_PX * CLUSTER_DEPTH}px, 0)`
-      }
-
       GLOSSY_STARS.forEach((star, i) => {
         const body = bodyRefs.current[i]
         const shadow = shadowRefs.current[i]
@@ -102,7 +121,7 @@ export function VoidBackground() {
         const wave = Math.sin((time / 1000) * star.floatSpeed + star.phase)
         const lift = (wave + 1) / 2
         const floatY = -wave * star.floatAmp
-        const sway = Math.sin((time / 1000) * star.floatSpeed * 0.6 + star.phase) * 3
+        const sway = Math.sin((time / 1000) * star.floatSpeed * 0.6 + star.phase) * 4
 
         const px = -current.x * PARALLAX_PX * star.depth
         const py = -current.y * PARALLAX_PX * star.depth
@@ -112,18 +131,37 @@ export function VoidBackground() {
         const dist = Math.hypot(dx, dy) || 1
         const nx = dx / dist
         const ny = dy / dist
-        const intensity = Math.max(0.2, 1 - dist / reach)
+        const intensity = Math.max(0.25, 1 - dist / reach)
 
-        body.style.transform = `translate3d(${px}px, ${py + floatY}px, 0) rotateX(${-current.y * 12}deg) rotateY(${current.x * 12}deg) rotate(${star.rotate + sway}deg)`
+        body.style.transform = `translate3d(${px}px, ${py + floatY}px, 0) rotateX(${-current.y * 14}deg) rotateY(${current.x * 14}deg) rotate(${star.rotate + sway}deg)`
         body.style.setProperty("--glow", intensity.toFixed(3))
-        body.style.setProperty("--lx", `${(50 + nx * 32).toFixed(1)}%`)
-        body.style.setProperty("--ly", `${(50 + ny * 32).toFixed(1)}%`)
 
-        const castX = -nx * (8 + lift * 16)
-        const castY = -ny * (8 + lift * 16) + 10
-        const shadowScale = 0.95 - lift * 0.1
+        const castX = -nx * (10 + lift * 18)
+        const castY = -ny * (10 + lift * 18) + 8
+        const shadowScale = 0.96 - lift * 0.12
         shadow.style.transform = `translate3d(${px * 0.8 + castX}px, ${py * 0.8 + castY}px, 0) rotate(${star.rotate + sway}deg) scale(${shadowScale})`
-        shadow.style.opacity = (0.75 - lift * 0.3).toFixed(3)
+        shadow.style.opacity = (0.7 - lift * 0.3).toFixed(3)
+
+        FACETS.forEach((facet, k) => {
+          const el = facetRefs.current[i]?.[k]
+          if (!el) return
+          const lit = Math.max(0, facet.nx * nx + facet.ny * ny)
+          el.style.opacity = (0.03 + lit * lit * 0.45 * (0.5 + intensity * 0.5)).toFixed(3)
+        })
+
+        const angle = (Math.atan2(ny, nx) * 180) / Math.PI + 180
+        const rotation = `rotate(${angle.toFixed(1)} 0.5 0.5)`
+        shadeRefs.current[i]?.setAttribute("gradientTransform", rotation)
+        rimRefs.current[i]?.setAttribute("gradientTransform", rotation)
+        const gloss = glossRefs.current[i]
+        if (gloss) {
+          const gx = (0.5 + nx * 0.2).toFixed(3)
+          const gy = (0.5 + ny * 0.2).toFixed(3)
+          gloss.setAttribute("cx", gx)
+          gloss.setAttribute("cy", gy)
+          gloss.setAttribute("fx", gx)
+          gloss.setAttribute("fy", gy)
+        }
       })
 
       light.style.transform = `translate3d(${lightX}px, ${lightY}px, 0) translate(-50%, -50%)`
@@ -241,37 +279,127 @@ export function VoidBackground() {
       <canvas ref={canvasRef} className="absolute inset-0 size-full" />
       <div className="void-bg__vignette absolute inset-0" />
 
-      <div className="void-cluster">
-        <div ref={clusterSmokeRef} className="void-cluster__smoke" />
-        {GLOSSY_STARS.map((star, i) => {
-          const texture = { "--star-src": `url("${star.src}")` } as CSSProperties
-          return (
+      {GLOSSY_STARS.map((star, i) => {
+        const shadeId = `${uid}-shade-${i}`
+        const rimId = `${uid}-rim-${i}`
+        const glossId = `${uid}-gloss-${i}`
+        const clipId = `${uid}-clip-${i}`
+        const ridgeId = `${uid}-ridge-${i}`
+        return (
+          <div
+            key={star.className}
+            ref={(el) => {
+              anchorRefs.current[i] = el
+            }}
+            className={`void-star ${star.className}`}
+          >
+            <div className="void-star__haze" />
             <div
-              key={star.className}
               ref={(el) => {
-                anchorRefs.current[i] = el
+                shadowRefs.current[i] = el
               }}
-              className={`void-star ${star.className}`}
-              style={texture}
+              className="void-star__shadow"
             >
-              <div
-                ref={(el) => {
-                  shadowRefs.current[i] = el
-                }}
-                className="void-star__shadow"
-              />
-              <div
-                ref={(el) => {
-                  bodyRefs.current[i] = el
-                }}
-                className="void-star__body"
-              >
-                <div className="void-star__sheen" />
-              </div>
+              <svg viewBox="0 0 100 100" className="size-full">
+                <path d={STAR_PATH} className="void-star__shadow-shape" />
+              </svg>
             </div>
-          )
-        })}
-      </div>
+            <div
+              ref={(el) => {
+                bodyRefs.current[i] = el
+              }}
+              className="void-star__body"
+            >
+              <svg viewBox="0 0 100 100" className="size-full overflow-visible">
+                <defs>
+                  <linearGradient
+                    id={shadeId}
+                    ref={(el) => {
+                      shadeRefs.current[i] = el
+                    }}
+                    x1="0"
+                    y1="0.5"
+                    x2="1"
+                    y2="0.5"
+                  >
+                    <stop offset="0%" className="void-star__stop-lit" />
+                    <stop offset="50%" className="void-star__stop-mid" />
+                    <stop offset="100%" className="void-star__stop-dark" />
+                  </linearGradient>
+                  <linearGradient
+                    id={rimId}
+                    ref={(el) => {
+                      rimRefs.current[i] = el
+                    }}
+                    x1="0"
+                    y1="0.5"
+                    x2="1"
+                    y2="0.5"
+                  >
+                    <stop offset="0%" className="void-star__stop-rim-hot" />
+                    <stop offset="45%" className="void-star__stop-rim" />
+                    <stop offset="100%" className="void-star__stop-rim-cool" />
+                  </linearGradient>
+                  <radialGradient
+                    id={glossId}
+                    ref={(el) => {
+                      glossRefs.current[i] = el
+                    }}
+                    cx="0.5"
+                    cy="0.5"
+                    r="0.22"
+                  >
+                    <stop offset="0%" className="void-star__stop-gloss" />
+                    <stop offset="100%" className="void-star__stop-clear" />
+                  </radialGradient>
+                  <radialGradient id={ridgeId} cx="0.5" cy="0.5" r="0.5">
+                    <stop offset="0%" className="void-star__stop-gloss" />
+                    <stop offset="60%" className="void-star__stop-rim" />
+                    <stop offset="100%" className="void-star__stop-ridge-end" />
+                  </radialGradient>
+                  <clipPath id={clipId}>
+                    <path d={STAR_PATH} />
+                  </clipPath>
+                </defs>
+                <path d={STAR_PATH} fill={`url(#${shadeId})`} />
+                <g clipPath={`url(#${clipId})`}>
+                  {FACETS.map((facet, k) => (
+                    <polygon
+                      key={facet.points}
+                      ref={(el) => {
+                        facetRefs.current[i] ??= []
+                        facetRefs.current[i][k] = el
+                      }}
+                      points={facet.points}
+                      className="void-star__facet"
+                    />
+                  ))}
+                  <path d={STAR_PATH} stroke={`url(#${rimId})`} className="void-star__tube" />
+                  {RIDGES.map((ridge) => (
+                    <line
+                      key={`${ridge.x}-${ridge.y}`}
+                      x1="50"
+                      y1="50"
+                      x2={ridge.x}
+                      y2={ridge.y}
+                      stroke={`url(#${ridgeId})`}
+                      className="void-star__ridge"
+                    />
+                  ))}
+                </g>
+                <path d={STAR_PATH} fill={`url(#${glossId})`} className="void-star__gloss" />
+                <path d={STAR_PATH} className="void-star__outline" />
+                <path d={STAR_PATH} stroke={`url(#${rimId})`} className="void-star__rim" />
+              </svg>
+            </div>
+            <span className="void-sparkle void-sparkle--1" />
+            <span className="void-sparkle void-sparkle--2" />
+            <span className="void-sparkle void-sparkle--3" />
+            <span className="void-mote void-mote--1" />
+            <span className="void-mote void-mote--2" />
+          </div>
+        )
+      })}
     </div>
   )
 }
