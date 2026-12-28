@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { ArenaState } from "@/lib/arena-types"
 import { ArenaBracket } from "@/components/arena-bracket"
+import { BattleVote } from "@/components/battle-vote"
 import { signUpForArena } from "@/app/actions/arena"
 
 const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json())
@@ -22,6 +23,9 @@ export function ArenaTournament({ initial }: { initial: ArenaState }) {
 
   const spotsLeft = t.size - state.entrants.length
   const open = t.status === "signups" && t.signupsOpen && spotsLeft > 0
+  const liveMatch = state.matches.find((m) => m.id === t.liveMatchId && m.status === "live")
+  const liveA = state.entrants.find((e) => e.id === liveMatch?.aId)
+  const liveB = state.entrants.find((e) => e.id === liveMatch?.bId)
 
   return (
     <section aria-labelledby="arena-tournament" className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 sm:p-6">
@@ -47,6 +51,10 @@ export function ArenaTournament({ initial }: { initial: ArenaState }) {
           </span>
         ) : null}
       </div>
+
+      {t.status === "live" && liveA && liveB && liveMatch ? (
+        <BattleVote matchId={liveMatch.id} a={liveA} b={liveB} tally={state.tally} onVoted={() => mutate()} />
+      ) : null}
 
       {open ? <SignupForm spotsLeft={spotsLeft} onDone={() => mutate()} /> : null}
       {t.status === "signups" && !open ? (

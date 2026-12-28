@@ -39,11 +39,25 @@ export interface ArenaMatch {
   status: "pending" | "live" | "done"
 }
 
+export interface ArenaTally {
+  matchId: number
+  a: number
+  b: number
+}
+
 export interface ArenaState<E extends ArenaEntrant = ArenaEntrant> {
   tournament: ArenaTournament | null
   entrants: E[]
   matches: ArenaMatch[]
+  // Crowd votes for the battle that is on stage, if any.
+  tally: ArenaTally | null
   serverTime: string
+}
+
+export function votePercent(tally: ArenaTally | null | undefined) {
+  const total = (tally?.a ?? 0) + (tally?.b ?? 0)
+  const a = total ? Math.round(((tally?.a ?? 0) / total) * 100) : 50
+  return { total, a, b: 100 - a }
 }
 
 export interface ArenaResult {

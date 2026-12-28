@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties }
 import useSWR from "swr"
 import { Swords, VolumeX } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { roundName, type ArenaCue, type ArenaState } from "@/lib/arena-types"
+import { roundName, votePercent, type ArenaCue, type ArenaState, type ArenaTally } from "@/lib/arena-types"
 import { ArenaBracket } from "@/components/arena-bracket"
 import { CUE_DURATION, ChampionScene, ClashScene, IntroScene, WinnerScene } from "@/components/arena-scenes"
 import {
@@ -130,7 +130,9 @@ export function ArenaOverlay({
         </div>
       ) : null}
 
-      {showMatchup ? <MatchupBar a={a} b={b} label={label} name={t.name} /> : null}
+      {showMatchup ? (
+        <MatchupBar a={a} b={b} label={label} name={t.name} tally={data.tally?.matchId === focus?.id ? data.tally : null} />
+      ) : null}
 
       {scene === "intro" ? <IntroScene key={playing?.key} name={t.name} count={data.entrants.length} /> : null}
       {scene === "clash" ? <ClashScene key={playing?.key} a={a} b={b} label={`${t.name} · ${label}`} /> : null}
@@ -181,12 +183,15 @@ function MatchupBar({
   b,
   label,
   name,
+  tally,
 }: {
   a?: { artistName: string; songTitle: string }
   b?: { artistName: string; songTitle: string }
   label: string
   name: string
+  tally: ArenaTally | null
 }) {
+  const pct = votePercent(tally)
   return (
     <div className="fixed inset-x-0 bottom-8 flex flex-col items-center gap-2 px-8">
       <span
@@ -212,6 +217,20 @@ function MatchupBar({
           </span>
           <span className="max-w-full truncate text-sm font-bold text-accent-foreground/80">{b?.songTitle}</span>
         </div>
+      </div>
+      <div
+        className="arena-drop flex w-full max-w-5xl items-center gap-3 rounded-full bg-background/85 px-4 py-2 shadow-xl backdrop-blur-md"
+        style={{ "--d": "0.4s" } as CSSProperties}
+      >
+        <span className="w-12 text-right text-lg font-black text-primary tabular-nums">{pct.a}%</span>
+        <div className="flex h-3 flex-1 overflow-hidden rounded-full bg-foreground/15">
+          <div className="h-full bg-primary transition-[width] duration-700 ease-out" style={{ width: `${pct.a}%` }} />
+          <div className="h-full bg-accent transition-[width] duration-700 ease-out" style={{ width: `${pct.b}%` }} />
+        </div>
+        <span className="w-12 text-lg font-black text-accent tabular-nums">{pct.b}%</span>
+        <span className="whitespace-nowrap text-xs font-black uppercase tracking-[0.2em] text-foreground">
+          Type A or B · <span className="tabular-nums">{pct.total}</span> {pct.total === 1 ? "vote" : "votes"}
+        </span>
       </div>
     </div>
   )

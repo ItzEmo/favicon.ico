@@ -1,7 +1,10 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { headers } from "next/headers"
 import type { PoolClient } from "pg"
+import { auth } from "@/lib/auth"
+import { getVoterSide, recordBattleVote, siteVoter } from "@/lib/arena-votes"
 import { pool, sql } from "@/lib/db"
 import { requireAdmin } from "@/lib/admin-auth"
 import { getSubmitterIpHash } from "@/lib/submission-limit"
@@ -107,6 +110,23 @@ export async function signUpForArena(input: {
     refresh()
     return { ok: true }
   })
+}
+
+// Signed-in visitors get one vote per battle; voting again switches sides.
+export async function voteInBattle(matchId: unknown, side: ArenaSide): Promise<ArenaResult> {
+  const mid = validId(matchId)
+  if (side !== "a" && side !== "b") return { ok: false, error: "Pick a side." }
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user) return { ok: false, error: "Sign in to vote." }
+  return recordBattleVote(siteVoter(session.user.id), side, mid)
+}
+
+export async function getMyBattleVote(matchId: unknown): Promise<ArenaSide | null> {
+  const mid = Number(matchId)
+  if (!Number.isInteger(mid) || mid <= 0) return null
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user) return null
+  return getVoterSide(mid, siteVoter(session.user.id))
 }
 
 // ---------- Admin: setup ----------
@@ -413,6 +433,19 @@ export async function pickWinner(matchId: unknown, side: ArenaSide): Promise<Are
     refresh()
     return { ok: true }
   })
+}
+
+// Lets the admin test the vote bar without a chat bridge.
+export async function castTestBattleVote(side: ArenaSide): Promise<ArenaResult> {
+  await requireAdmin()
+  if (side !== "a" && side !== "b") return { ok: false, error: "Invalid side." }
+  return recordBattleVote(`tester${Math.floor(Math.random() * 100000)}`, side)
+}
+
+export async function clearBattleVotes(matchId: unknown): Promise<ArenaResult> {
+  await requireAdmin()
+  await sql`DELETE FROM arena_match_votes WHERE match_id = ${validId(matchId)}`
+  return { ok: true }
 }
 
 export async function undoWinner(matchId: unknown): Promise<ArenaResult> {

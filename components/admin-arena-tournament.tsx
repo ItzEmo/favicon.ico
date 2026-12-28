@@ -33,10 +33,15 @@ import {
   type ArenaSeedMode,
   type ArenaSide,
   type ArenaState,
+  type ArenaTally,
+  votePercent,
 } from "@/lib/arena-types"
+import { VoteSplit } from "@/components/battle-vote"
 import {
   addEntrantAsAdmin,
   buildBracket,
+  castTestBattleVote,
+  clearBattleVotes,
   createTournament,
   deleteTournament,
   goLiveMatch,
@@ -474,6 +479,13 @@ function BracketControls({ state, run, pending }: { state: State; run: Run; pend
                               </Button>
                             ) : null}
                             {live ? <span className="px-1 text-xs font-black uppercase tracking-wider text-primary">On stage · pick a winner</span> : null}
+                          </div>
+                        ) : null}
+                        {live && t.status === "live" && ready ? (
+                          <LiveVotes matchId={m.id} tally={state.tally?.matchId === m.id ? state.tally : null} run={run} />
+                        ) : null}
+                        {(t.status === "live" || t.status === "done") && !live && (m.status === "done" ? ready : !ready) ? (
+                          <div className="flex gap-1 border-t border-border bg-muted/40 px-2 py-1.5">
                             {m.status === "done" && ready ? (
                               <Button type="button" size="sm" variant="ghost" onClick={() => run(() => undoWinner(m.id))}>
                                 <Undo2 aria-hidden="true" />
@@ -504,6 +516,57 @@ function BracketControls({ state, run, pending }: { state: State; run: Run; pend
 
       {t.status === "live" || t.status === "done" ? <ReplayCues id={t.id} run={run} done={t.status === "done"} /> : null}
     </Card>
+  )
+}
+
+function LiveVotes({ matchId, tally, run }: { matchId: number; tally: ArenaTally | null; run: Run }) {
+  const pct = votePercent(tally)
+  const a = tally?.a ?? 0
+  const b = tally?.b ?? 0
+  const leader: ArenaSide | null = a === b ? null : a > b ? "a" : "b"
+  return (
+    <div className="flex flex-col gap-2 border-t border-border bg-muted/40 px-3 py-2">
+      <div className="flex items-center justify-between text-xs font-bold tabular-nums">
+        <span className="text-primary">{`A · ${a} (${pct.a}%)`}</span>
+        <span className="text-muted-foreground">{`${pct.total} votes`}</span>
+        <span className="text-accent">{`B · ${b} (${pct.b}%)`}</span>
+      </div>
+      <VoteSplit tally={tally} className="h-2" />
+      <div className="flex flex-wrap gap-1">
+        <Button
+          type="button"
+          size="sm"
+          disabled={!leader}
+          onClick={() => {
+            if (leader && confirm(`Crown the vote leader (${leader.toUpperCase()}) as the winner?`)) run(() => pickWinner(matchId, leader))
+          }}
+        >
+          <Crown aria-hidden="true" />
+          {leader ? "Crown vote leader" : pct.total ? "Tied" : "No votes yet"}
+        </Button>
+        <Button type="button" size="sm" variant="secondary" onClick={() => run(() => castTestBattleVote("a"))}>
+          Test A
+        </Button>
+        <Button type="button" size="sm" variant="secondary" onClick={() => run(() => castTestBattleVote("b"))}>
+          Test B
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={!pct.total}
+          onClick={() => {
+            if (confirm("Clear every vote for this battle?")) run(() => clearBattleVotes(matchId))
+          }}
+        >
+          <RotateCcw aria-hidden="true" />
+          Clear
+        </Button>
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Chat types A or B through the same webhook as the track poll. Signed-in visitors can vote on the Arena page.
+      </p>
+    </div>
   )
 }
 
