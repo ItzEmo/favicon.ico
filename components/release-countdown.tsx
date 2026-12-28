@@ -1,0 +1,132 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { ArrowUpRight, Disc3 } from "lucide-react"
+import { cn } from "@/lib/utils"
+
+type Props = {
+  title: string
+  endsAt: string
+  link: string | null
+  linkLabel: string
+  cover: string | null
+  compact?: boolean
+}
+
+const UNITS = [
+  { label: "Days", ms: 86_400_000 },
+  { label: "Hours", ms: 3_600_000 },
+  { label: "Minutes", ms: 60_000 },
+  { label: "Seconds", ms: 1_000 },
+] as const
+
+function split(remaining: number) {
+  let rest = Math.max(0, remaining)
+  return UNITS.map(({ label, ms }) => {
+    const value = Math.floor(rest / ms)
+    rest -= value * ms
+    return { label, value }
+  })
+}
+
+export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compact = false }: Props) {
+  const target = new Date(endsAt).getTime()
+  const [now, setNow] = useState<number | null>(null)
+
+  useEffect(() => {
+    setNow(Date.now())
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  const released = now !== null && now >= target
+  const parts = now === null ? null : split(target - now)
+  const releaseDate = new Date(endsAt).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  })
+
+  return (
+    <section
+      aria-labelledby="release-countdown-title"
+      className={cn("mx-auto w-full", !compact && "max-w-4xl px-4 py-12 sm:px-6")}
+    >
+      <div
+        className={cn(
+          "flex flex-col items-center",
+          compact
+            ? "gap-5 rounded-3xl border border-foreground/20 bg-background/40 p-5 backdrop-blur-md"
+            : "gap-6 rounded-3xl border border-border bg-card p-5 sm:flex-row sm:items-stretch sm:gap-8 sm:p-6",
+        )}
+      >
+        <div
+          className={cn(
+            "relative aspect-square shrink-0 overflow-hidden rounded-2xl border border-border bg-background",
+            compact ? "w-44" : "w-full max-w-64 sm:w-56",
+          )}
+        >
+          {cover ? (
+            <img src={cover} alt={`Cover art for ${title}`} className="size-full object-cover" />
+          ) : (
+            <div className="flex size-full items-center justify-center">
+              <Disc3 className="size-16 text-primary/60" aria-hidden="true" />
+            </div>
+          )}
+        </div>
+
+        <div
+          className={cn(
+            "flex w-full flex-col items-center justify-center gap-5 text-center",
+            !compact && "sm:items-start sm:text-left",
+          )}
+        >
+          <div className="flex flex-col gap-1.5">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
+              {released ? "Out now" : "New release"}
+            </p>
+            <h2
+              id="release-countdown-title"
+              className={cn(
+                "text-balance font-extrabold uppercase tracking-tight",
+                compact ? "text-2xl text-foreground" : "text-3xl text-card-foreground sm:text-4xl",
+              )}
+            >
+              {title}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {released ? `Released ${releaseDate}` : `Drops ${releaseDate}`}
+            </p>
+          </div>
+
+          {!released && (
+            <div role="timer" aria-live="off" aria-label={`Time until ${title} releases`} className="grid w-full grid-cols-4 gap-2 sm:max-w-md">
+              {(parts ?? UNITS.map(({ label }) => ({ label, value: null as number | null }))).map(({ label, value }) => (
+                <div
+                  key={label}
+                  className="flex flex-col items-center gap-1 rounded-xl border border-border bg-background/60 px-2 py-3"
+                >
+                  <span className="font-mono text-2xl font-bold tabular-nums text-foreground sm:text-3xl">
+                    {value === null ? "--" : String(value).padStart(2, "0")}
+                  </span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {link && (
+            <a
+              href={link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold uppercase tracking-wider text-primary-foreground shadow-lg shadow-primary/25 transition-opacity hover:opacity-90"
+            >
+              {released ? "Listen now" : linkLabel}
+              <ArrowUpRight className="size-4" aria-hidden="true" />
+            </a>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}

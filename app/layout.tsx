@@ -17,6 +17,7 @@ import { getArtistLinks } from '@/lib/artist-links'
 import type { ArtistLinks } from '@/lib/artist-links-types'
 import { getFeaturedRelease } from '@/lib/latest-release'
 import { DEFAULT_UNLOCK_BG, getFeaturedTrackId, getUnlockBackground } from '@/lib/site-settings'
+import { getReleaseCountdown } from '@/lib/release-countdown'
 import './globals.css'
 
 const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] })
@@ -74,11 +75,13 @@ export default async function RootLayout({
   }
 
   const admin = await isAdmin()
-  const [musicLinks, unlockBg, featuredTrackId] = await Promise.all([
+  const [musicLinks, unlockBg, featuredTrackId, countdown] = await Promise.all([
     getArtistLinks().catch((): ArtistLinks => ({})),
     getUnlockBackground().catch(() => null),
     getFeaturedTrackId().catch(() => null),
+    getReleaseCountdown().catch(() => null),
   ])
+  const activeCountdown = countdown?.enabled && countdown.title && countdown.endsAt ? countdown : null
   const latestRelease = await getFeaturedRelease(musicLinks.apple_music, featuredTrackId).catch(() => null)
   return (
     <html
@@ -109,7 +112,7 @@ export default async function RootLayout({
         <HoverMascot />
         <SnowCursor />
         <QueueAlert />
-        <UnlockGate links={musicLinks} release={latestRelease} backgroundUrl={unlockBg ?? DEFAULT_UNLOCK_BG} />
+        <UnlockGate links={musicLinks} release={latestRelease} backgroundUrl={unlockBg ?? DEFAULT_UNLOCK_BG} countdown={activeCountdown} />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>
