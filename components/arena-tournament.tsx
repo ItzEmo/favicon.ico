@@ -89,8 +89,11 @@ export function ArenaTournament({ initial }: { initial: ArenaState }) {
               {`Sign in to enter the battle. ${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left. Your account is how you add and change a song for each round.`}
             </p>
             <div className="flex flex-wrap gap-2">
-              <Link href="/sign-in" className={buttonVariants({ size: "sm" })}>
+              <Link href="/sign-in?next=%2Farena" className={buttonVariants({ size: "sm" })}>
                 Sign in to enter
+              </Link>
+              <Link href="/sign-up?next=%2Farena" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                Create an account
               </Link>
             </div>
           </div>

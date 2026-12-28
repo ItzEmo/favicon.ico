@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 import { LogIn, Mail, Lock, UserRound, UserPlus, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { authClient } from "@/lib/auth-client"
+import { withNext } from "@/lib/safe-next"
 
 type Mode = "sign-in" | "sign-up"
 
@@ -18,11 +19,13 @@ export function AuthForm({
   googleEnabled,
   initialError = null,
   autoStartGoogle = false,
+  next = null,
 }: {
   mode: Mode
   googleEnabled: boolean
   initialError?: string | null
   autoStartGoogle?: boolean
+  next?: string | null
 }) {
   const router = useRouter()
   const [name, setName] = useState("")
@@ -50,7 +53,7 @@ export function AuthForm({
       setPending(null)
       return
     }
-    router.push(email.trim().toLowerCase() === "momensah60@gmail.com" ? "/admin" : "/account")
+    router.push(next ?? (email.trim().toLowerCase() === "momensah60@gmail.com" ? "/admin" : "/account"))
     router.refresh()
   }
 
@@ -60,15 +63,19 @@ export function AuthForm({
     // third-party cookies there break the OAuth state check. Run the flow
     // top-level in a new tab instead.
     if (window.self !== window.top) {
-      window.open(`${window.location.origin}/sign-in?start=google`, "_blank", "noopener")
+      const params = new URLSearchParams({ start: "google" })
+      if (next) params.set("next", next)
+      window.open(`${window.location.origin}/sign-in?${params}`, "_blank", "noopener")
       return
     }
     setPending("google")
+    const errorParams = new URLSearchParams({ error: "google" })
+    if (next) errorParams.set("next", next)
     const { error } = await authClient.signIn.social({
       provider: "google",
-      callbackURL: "/account",
-      newUserCallbackURL: "/account",
-      errorCallbackURL: "/sign-in?error=google",
+      callbackURL: next ?? "/account",
+      newUserCallbackURL: next ?? "/account",
+      errorCallbackURL: `/sign-in?${errorParams}`,
     })
     if (error) {
       console.error("[auth]", error)
@@ -200,7 +207,7 @@ export function AuthForm({
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         {isSignUp ? "Already have an account? " : "New here? "}
-        <Link href={isSignUp ? "/sign-in" : "/sign-up"} className="font-bold text-primary hover:underline">
+        <Link href={withNext(isSignUp ? "/sign-in" : "/sign-up", next)} className="font-bold text-primary hover:underline">
           {isSignUp ? "Sign in" : "Create an account"}
         </Link>
       </p>
