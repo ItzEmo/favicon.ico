@@ -108,7 +108,11 @@ async function getActiveTrackLine(trackId: string): Promise<LineId | null> {
 export async function getQueue(): Promise<QueueItem[]> {
   const rows = (await sql`
     SELECT s.track_id, s.url, s.title, s.submitted_by, s.source, s.line, s.boosted, s.created_at,
-           s.audio_pathname, s.user_id, COALESCE(u.crowned, false) AS crowned,
+           s.audio_pathname, s.user_id,
+           (COALESCE(u.crowned, false) OR EXISTS (
+             SELECT 1 FROM "user" cu
+             WHERE cu.crowned AND s.submitter_email IS NOT NULL AND lower(cu.email) = s.submitter_email
+           )) AS crowned,
            s.notes, s.track_kind, s.is_ai
     FROM submissions s
     LEFT JOIN "user" u ON u.id = s.user_id
@@ -130,7 +134,11 @@ export async function getQueue(): Promise<QueueItem[]> {
 export async function getNowPlaying(): Promise<QueueItem | null> {
   const rows = (await sql`
     SELECT s.track_id, s.url, s.title, s.submitted_by, s.source, s.line, s.boosted, s.created_at,
-           s.audio_pathname, s.user_id, COALESCE(u.crowned, false) AS crowned,
+           s.audio_pathname, s.user_id,
+           (COALESCE(u.crowned, false) OR EXISTS (
+             SELECT 1 FROM "user" cu
+             WHERE cu.crowned AND s.submitter_email IS NOT NULL AND lower(cu.email) = s.submitter_email
+           )) AS crowned,
            s.notes, s.track_kind, s.is_ai
     FROM submissions s
     LEFT JOIN "user" u ON u.id = s.user_id
@@ -227,8 +235,8 @@ export async function createCrownSkipSubmission(raw: NewSubmissionInput): Promis
   }
 
   const inserted = (await sql`
-    INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, entered_at, user_id, notes, track_kind, is_ai)
-    VALUES (${input.trackId}, ${input.url}, ${input.title}, ${input.submittedBy}, ${input.source}, 'skip', 'active', ${input.audioPathname ?? null}, now(), ${userId}, ${input.notes ?? null}, ${input.kind ?? null}, ${input.isAi ?? false})
+    INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, entered_at, user_id, notes, track_kind, is_ai, submitter_email)
+    VALUES (${input.trackId}, ${input.url}, ${input.title}, ${input.submittedBy}, ${input.source}, 'skip', 'active', ${input.audioPathname ?? null}, now(), ${userId}, ${input.notes ?? null}, ${input.kind ?? null}, ${input.isAi ?? false}, ${input.email})
     ON CONFLICT (track_id) DO NOTHING
     RETURNING track_id
   `) as { track_id: string }[]
@@ -260,8 +268,8 @@ export async function createPaidSubmission(
   const userId = await getSessionUserId()
 
   const inserted = (await sql`
-    INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, user_id, notes, track_kind, is_ai)
-    VALUES (${input.trackId}, ${input.url}, ${input.title}, ${input.submittedBy}, ${input.source}, ${line}, 'pending', ${input.audioPathname ?? null}, ${userId}, ${input.notes ?? null}, ${input.kind ?? null}, ${input.isAi ?? false})
+    INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, user_id, notes, track_kind, is_ai, submitter_email)
+    VALUES (${input.trackId}, ${input.url}, ${input.title}, ${input.submittedBy}, ${input.source}, ${line}, 'pending', ${input.audioPathname ?? null}, ${userId}, ${input.notes ?? null}, ${input.kind ?? null}, ${input.isAi ?? false}, ${input.email})
     ON CONFLICT (track_id) DO NOTHING
     RETURNING track_id
   `) as { track_id: string }[]
@@ -269,8 +277,8 @@ export async function createPaidSubmission(
 
   if (bonus) {
     const bonusInserted = (await sql`
-      INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, user_id, notes, track_kind, is_ai)
-      VALUES (${bonus.trackId}, ${bonus.url}, ${bonus.title}, ${bonus.submittedBy}, ${bonus.source}, ${line}, 'pending', ${bonus.audioPathname ?? null}, ${userId}, ${bonus.notes ?? null}, ${bonus.kind ?? null}, ${bonus.isAi ?? false})
+      INSERT INTO submissions (track_id, url, title, submitted_by, source, line, status, audio_pathname, user_id, notes, track_kind, is_ai, submitter_email)
+      VALUES (${bonus.trackId}, ${bonus.url}, ${bonus.title}, ${bonus.submittedBy}, ${bonus.source}, ${line}, 'pending', ${bonus.audioPathname ?? null}, ${userId}, ${bonus.notes ?? null}, ${bonus.kind ?? null}, ${bonus.isAi ?? false}, ${bonus.email ?? input.email})
       ON CONFLICT (track_id) DO NOTHING
       RETURNING track_id
     `) as { track_id: string }[]

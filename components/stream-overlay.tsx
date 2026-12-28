@@ -1,6 +1,7 @@
 "use client"
 
 import useSWR from "swr"
+import { CrownBadge } from "@/components/artist-name"
 import { sourceLabels, type QueueItem } from "@/components/track-types"
 import { cn } from "@/lib/utils"
 
@@ -55,7 +56,10 @@ function UpNext({ track, label, tilt, delay }: { track: QueueItem; label: string
       </span>
       <div className="flex min-w-0 flex-col">
         <span className="truncate text-sm font-extrabold text-foreground">{track.title}</span>
-        <span className="truncate text-xs font-semibold text-muted-foreground">{track.submittedBy}</span>
+        <span className="truncate text-xs font-semibold text-muted-foreground">
+          {track.crowned ? <CrownBadge className="mr-1" /> : null}
+          {track.submittedBy}
+        </span>
       </div>
       {tag && (
         <span className="ml-auto shrink-0 rounded-full border border-primary px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-primary">
@@ -99,7 +103,10 @@ export function StreamOverlay({ align }: { align: "left" | "right" }) {
             <span className="line-clamp-2 text-xl font-black leading-tight text-foreground text-balance">
               {nowPlaying.title}
             </span>
-            <span className="truncate text-sm font-bold text-primary">by {nowPlaying.submittedBy}</span>
+            <span className="truncate text-sm font-bold text-primary">
+              by {nowPlaying.crowned ? <CrownBadge className="mx-1 size-4" /> : null}
+              {nowPlaying.submittedBy}
+            </span>
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               {nowPlaying.audioPathname ? "Upload" : sourceLabels[nowPlaying.source]}
             </span>
