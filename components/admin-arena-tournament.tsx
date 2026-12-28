@@ -75,7 +75,15 @@ const field =
 
 const STATUS_LABEL = { signups: "Sign-ups", seeded: "Bracket ready", live: "Live", done: "Finished" } as const
 
-export function AdminArenaTournament({ initial, origin }: { initial: State; origin: string }) {
+export function AdminArenaTournament({
+  initial,
+  origin,
+  voteKey,
+}: {
+  initial: State
+  origin: string
+  voteKey: string
+}) {
   const { data, mutate } = useSWR<State>("/api/admin/arena", fetcher, { fallbackData: initial, refreshInterval: 4000 })
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -106,7 +114,57 @@ export function AdminArenaTournament({ initial, origin }: { initial: State; orig
       {!t || t.status === "done" ? <CreateTournament run={run} hasPrevious={!!t} /> : null}
       {t ? <TournamentPanel state={state} run={run} pending={pending} /> : null}
       <OverlayLink origin={origin} />
+      <BattleVoteLinks origin={origin} voteKey={voteKey} />
     </div>
+  )
+}
+
+function CopyRow({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <div className="flex gap-2">
+        <input
+          readOnly
+          value={value}
+          aria-label={label}
+          onFocus={(e) => e.currentTarget.select()}
+          className={cn(field, "flex-1 font-mono text-xs")}
+        />
+        <Button
+          type="button"
+          size="icon"
+          variant="outline"
+          aria-label={`Copy ${label}`}
+          onClick={async () => {
+            await navigator.clipboard.writeText(value)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1500)
+          }}
+        >
+          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function BattleVoteLinks({ origin, voteKey }: { origin: string; voteKey: string }) {
+  const webhookUrl = `${origin}/api/arena/vote?key=${voteKey}&user={username}&comment={comment}`
+  const postUrl = `${origin}/api/arena/vote?key=${voteKey}`
+  return (
+    <Card title="Battle chat voting">
+      <CopyRow label="Battle vote webhook (keep private)" value={webhookUrl} />
+      <CopyRow label="Battle JSON POST URL (keep private)" value={postUrl} />
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Separate from the track poll webhook. Add this as its own action in TikFinity or Streamer.bot so chat
+        messages of <code className="font-mono">A</code> or <code className="font-mono">B</code> vote in the battle on
+        stage, replacing <code className="font-mono">{"{username}"}</code> and{" "}
+        <code className="font-mono">{"{comment}"}</code> with the tool&apos;s placeholders. One vote per viewer, a new
+        vote switches sides. Votes are rejected when no battle is live.
+      </p>
+    </Card>
   )
 }
 
