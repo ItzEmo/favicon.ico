@@ -114,7 +114,7 @@ export function AdminArenaTournament({
       {!t || t.status === "done" ? <CreateTournament run={run} hasPrevious={!!t} /> : null}
       {t ? <TournamentPanel state={state} run={run} pending={pending} /> : null}
       <OverlayLink origin={origin} />
-      <BattleVoteLinks origin={origin} voteKey={voteKey} />
+      <BattleVoteLinks origin={origin} voteKey={voteKey} state={state} />
     </div>
   )
 }
@@ -150,11 +150,57 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   )
 }
 
-function BattleVoteLinks({ origin, voteKey }: { origin: string; voteKey: string }) {
+function BattleVoteCount({ state }: { state: State }) {
+  const liveId = state.tournament?.status === "live" ? state.tournament.liveMatchId : null
+  const match = liveId ? state.matches.find((m) => m.id === liveId) : undefined
+  if (!match) {
+    return (
+      <p className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">
+        No battle on stage. Vote counts show here once a battle is live.
+      </p>
+    )
+  }
+  const tally = state.tally?.matchId === match.id ? state.tally : null
+  const pct = votePercent(tally)
+  const nameOf = (id: number | null) => state.entrants.find((e) => e.id === id)?.artistName ?? "TBD"
+  const sides = [
+    { key: "A", name: nameOf(match.aId), count: tally?.a ?? 0, pct: pct.a, tone: "text-primary" },
+    { key: "B", name: nameOf(match.bId), count: tally?.b ?? 0, pct: pct.b, tone: "text-accent" },
+  ]
+  return (
+    <div className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3" aria-live="polite">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">On stage now</span>
+        <span className="text-sm font-black tabular-nums text-foreground">
+          {`${pct.total} ${pct.total === 1 ? "vote" : "votes"}`}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {sides.map((s) => (
+          <div key={s.key} className="flex min-w-0 flex-col gap-0.5 rounded-md bg-background px-3 py-2">
+            <span className={cn("text-xs font-black", s.tone)}>{`Side ${s.key}`}</span>
+            <span className="truncate text-sm font-bold text-foreground">{s.name}</span>
+            <span className="text-lg font-black tabular-nums text-foreground">
+              {s.count}
+              <span className="ml-1 text-xs font-bold text-muted-foreground">{`${s.pct}%`}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <VoteSplit tally={tally} className="h-2" />
+      {match.suddenDeath ? (
+        <p className="text-xs font-bold uppercase text-destructive">Sudden death · next vote wins</p>
+      ) : null}
+    </div>
+  )
+}
+
+function BattleVoteLinks({ origin, voteKey, state }: { origin: string; voteKey: string; state: State }) {
   const webhookUrl = `${origin}/api/arena/vote?key=${voteKey}&user={username}&comment={comment}`
   const postUrl = `${origin}/api/arena/vote?key=${voteKey}`
   return (
     <Card title="Battle chat voting">
+      <BattleVoteCount state={state} />
       <CopyRow label="Battle vote webhook (keep private)" value={webhookUrl} />
       <CopyRow label="Battle JSON POST URL (keep private)" value={postUrl} />
       <p className="text-xs leading-relaxed text-muted-foreground">
@@ -657,7 +703,6 @@ function LiveVotes({
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-
         When the timer ends, the vote leader advances automatically. A tie goes to sudden death: the next vote that
         breaks it wins. You can still pick a winner yourself at any time.
       </p>
@@ -699,7 +744,7 @@ function LiveVotes({
         </Button>
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Chat types A or B through the same webhook as the track poll. Signed-in visitors can vote on the Arena page.
+        Chat types A or B through the battle vote webhook below. Signed-in visitors can vote on the Arena page.
       </p>
     </div>
   )
