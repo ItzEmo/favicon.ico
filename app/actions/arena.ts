@@ -5,6 +5,8 @@ import { headers } from "next/headers"
 import type { PoolClient } from "pg"
 import { auth } from "@/lib/auth"
 import { getVoterSide, recordBattleVote, siteVoter } from "@/lib/arena-votes"
+import { decideMatch } from "@/lib/arena-decide"
+import { VOTE_TIMER_SECONDS } from "@/lib/arena-types"
 import { pool, sql } from "@/lib/db"
 import { requireAdmin } from "@/lib/admin-auth"
 import { getSubmitterIpHash } from "@/lib/submission-limit"
@@ -382,10 +384,11 @@ export async function goLiveMatch(matchId: unknown): Promise<ArenaResult> {
     if (m.t_status !== "live") return { ok: false, error: "Start the battles first." }
     if (m.status === "done") return { ok: false, error: "That battle is over." }
     if (!m.a_entrant_id || !m.b_entrant_id) return { ok: false, error: "Both artists need to be decided first." }
-    await c.query("UPDATE arena_matches SET status = 'pending' WHERE tournament_id = $1 AND status = 'live'", [
-      m.tournament_id,
-    ])
-    await c.query("UPDATE arena_matches SET status = 'live' WHERE id = $1", [mid])
+    await c.query(
+      "UPDATE arena_matches SET status = 'pending', vote_ends_at = NULL WHERE tournament_id = $1 AND status = 'live'",
+      [m.tournament_id],
+    )
+    await c.query("UPDATE arena_matches SET status = 'live', vote_ends_at = NULL WHERE id = $1", [mid])
     await c.query(
       "UPDATE arena_tournaments SET live_match_id = $1, cue = 'clash', cue_at = now() WHERE id = $2",
       [mid, m.tournament_id],
@@ -409,30 +412,34 @@ export async function pickWinner(matchId: unknown, side: ArenaSide): Promise<Are
     if (!m) return { ok: false, error: "Not found." }
     if (m.t_status !== "live") return { ok: false, error: "Start the battles first." }
     if (m.status === "done") return { ok: false, error: "Already decided. Undo it first." }
-    const winner = side === "a" ? m.a_entrant_id : m.b_entrant_id
-    if (!winner || !m.a_entrant_id || !m.b_entrant_id) return { ok: false, error: "Both artists need to be set." }
-
-    await c.query("UPDATE arena_matches SET winner_entrant_id = $1, status = 'done' WHERE id = $2", [winner, mid])
-    const isFinal = Number(m.round) === totalRounds(Number(m.size))
-    if (isFinal) {
-      await c.query(
-        `UPDATE arena_tournaments SET status = 'done', champion_entrant_id = $1, live_match_id = NULL,
-           cue = 'champion', cue_at = now() WHERE id = $2`,
-        [winner, m.tournament_id],
-      )
-    } else {
-      const col = m.slot % 2 === 0 ? "a_entrant_id" : "b_entrant_id"
-      await c.query(`UPDATE arena_matches SET ${col} = $1 WHERE tournament_id = $2 AND round = $3 AND slot = $4`, [
-        winner,
-        m.tournament_id,
-        Number(m.round) + 1,
-        Math.floor(m.slot / 2),
-      ])
-      await c.query("UPDATE arena_tournaments SET cue = 'winner', cue_at = now() WHERE id = $1", [m.tournament_id])
-    }
-    refresh()
-    return { ok: true }
+    const res = await decideMatch(c, m, side)
+    if (res.ok) refresh()
+    return res
   })
+}
+
+// Starts (or restarts) the vote countdown for the battle on stage.
+export async function startVoteTimer(matchId: unknown, seconds: unknown): Promise<ArenaResult> {
+  await requireAdmin()
+  const mid = validId(matchId)
+  const s = Number(seconds)
+  if (!VOTE_TIMER_SECONDS.includes(s as (typeof VOTE_TIMER_SECONDS)[number])) return { ok: false, error: "Pick a timer length." }
+  const rows = await sql`
+    UPDATE arena_matches m SET vote_ends_at = now() + make_interval(secs => ${s})
+    FROM arena_tournaments t
+    WHERE m.id = ${mid} AND t.id = m.tournament_id AND t.live_match_id = m.id
+      AND t.status = 'live' AND m.status = 'live'
+    RETURNING m.id`
+  if (!rows.length) return { ok: false, error: "Put this battle on stage first." }
+  refresh()
+  return { ok: true }
+}
+
+export async function stopVoteTimer(matchId: unknown): Promise<ArenaResult> {
+  await requireAdmin()
+  await sql`UPDATE arena_matches SET vote_ends_at = NULL WHERE id = ${validId(matchId)} AND status = 'live'`
+  refresh()
+  return { ok: true }
 }
 
 // Lets the admin test the vote bar without a chat bridge.
@@ -470,7 +477,11 @@ export async function undoWinner(matchId: unknown): Promise<ArenaResult> {
       const col = m.slot % 2 === 0 ? "a_entrant_id" : "b_entrant_id"
       await c.query(`UPDATE arena_matches SET ${col} = NULL WHERE id = $1`, [next[0].id])
     }
-    await c.query("UPDATE arena_matches SET winner_entrant_id = NULL, status = 'live' WHERE id = $1", [mid])
+    // Drop the old deadline, or the battle would instantly auto-advance again.
+    await c.query(
+      "UPDATE arena_matches SET winner_entrant_id = NULL, status = 'live', vote_ends_at = NULL WHERE id = $1",
+      [mid],
+    )
     await c.query(
       `UPDATE arena_matches SET status = 'pending' WHERE tournament_id = $1 AND status = 'live' AND id <> $2`,
       [m.tournament_id, mid],

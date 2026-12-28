@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Shuffle,
   Swords,
+  Timer,
   Trash2,
   Undo2,
   Volume2,
@@ -24,6 +25,7 @@ import { previewArenaSfx } from "@/lib/arena-sfx"
 import { cn } from "@/lib/utils"
 import {
   ARENA_SIZES,
+  formatClock,
   groupRounds,
   minEntrants,
   roundName,
@@ -35,8 +37,9 @@ import {
   type ArenaState,
   type ArenaTally,
   votePercent,
+  VOTE_TIMER_SECONDS,
 } from "@/lib/arena-types"
-import { VoteSplit } from "@/components/battle-vote"
+import { VoteSplit, useVoteCountdown } from "@/components/battle-vote"
 import {
   addEntrantAsAdmin,
   buildBracket,
@@ -52,6 +55,8 @@ import {
   resetBracket,
   setSignupsOpen,
   startBattles,
+  startVoteTimer,
+  stopVoteTimer,
   swapBracketSlots,
   undoWinner,
   updateTournament,
@@ -482,7 +487,14 @@ function BracketControls({ state, run, pending }: { state: State; run: Run; pend
                           </div>
                         ) : null}
                         {live && t.status === "live" && ready ? (
-                          <LiveVotes matchId={m.id} tally={state.tally?.matchId === m.id ? state.tally : null} run={run} />
+                          <LiveVotes
+                            matchId={m.id}
+                            tally={state.tally?.matchId === m.id ? state.tally : null}
+                            endsAt={m.voteEndsAt}
+                            serverTime={state.serverTime}
+                            onExpire={() => run(async () => ({ ok: true }))}
+                            run={run}
+                          />
                         ) : null}
                         {(t.status === "live" || t.status === "done") && !live && (m.status === "done" ? ready : !ready) ? (
                           <div className="flex gap-1 border-t border-border bg-muted/40 px-2 py-1.5">
@@ -519,13 +531,66 @@ function BracketControls({ state, run, pending }: { state: State; run: Run; pend
   )
 }
 
-function LiveVotes({ matchId, tally, run }: { matchId: number; tally: ArenaTally | null; run: Run }) {
+function LiveVotes({
+  matchId,
+  tally,
+  endsAt,
+  serverTime,
+  onExpire,
+  run,
+}: {
+  matchId: number
+  tally: ArenaTally | null
+  endsAt: string | null
+  serverTime: string
+  onExpire: () => void
+  run: Run
+}) {
   const pct = votePercent(tally)
   const a = tally?.a ?? 0
   const b = tally?.b ?? 0
   const leader: ArenaSide | null = a === b ? null : a > b ? "a" : "b"
+  const left = useVoteCountdown(endsAt, serverTime, onExpire)
+  const [length, setLength] = useState<number>(60)
   return (
     <div className="flex flex-col gap-2 border-t border-border bg-muted/40 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-1">
+        <Timer className="size-4 text-primary" aria-hidden="true" />
+        {left !== null ? (
+          <>
+            <span className={cn("px-1 text-sm font-black tabular-nums", left <= 10 ? "text-destructive" : "text-foreground")}>
+              {left <= 0 ? (leader ? "Time's up · advancing…" : "Time's up · tied, pick a winner") : `${formatClock(left)} left`}
+            </span>
+            <Button type="button" size="sm" variant="ghost" onClick={() => run(() => stopVoteTimer(matchId))}>
+              Stop timer
+            </Button>
+          </>
+        ) : (
+          <>
+            <label htmlFor={`vote-timer-${matchId}`} className="sr-only">
+              Vote timer length
+            </label>
+            <select
+              id={`vote-timer-${matchId}`}
+              value={length}
+              onChange={(e) => setLength(Number(e.target.value))}
+              className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+            >
+              {VOTE_TIMER_SECONDS.map((s) => (
+                <option key={s} value={s}>
+                  {formatClock(s)}
+                </option>
+              ))}
+            </select>
+            <Button type="button" size="sm" variant="secondary" onClick={() => run(() => startVoteTimer(matchId, length))}>
+              Start timer
+            </Button>
+          </>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        When the timer ends, the vote leader advances automatically. Ties wait for you.
+      </p>
       <div className="flex items-center justify-between text-xs font-bold tabular-nums">
         <span className="text-primary">{`A · ${a} (${pct.a}%)`}</span>
         <span className="text-muted-foreground">{`${pct.total} votes`}</span>

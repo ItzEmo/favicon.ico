@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useCallback, useState, useTransition } from "react"
 import useSWR from "swr"
 import { Check, Swords } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -17,6 +17,7 @@ const field =
 
 export function ArenaTournament({ initial }: { initial: ArenaState }) {
   const { data, mutate } = useSWR<ArenaState>("/api/arena", fetcher, { fallbackData: initial, refreshInterval: 5000 })
+  const refetch = useCallback(() => void mutate(), [mutate])
   const state = data ?? initial
   const t = state.tournament
   if (!t) return null
@@ -53,7 +54,15 @@ export function ArenaTournament({ initial }: { initial: ArenaState }) {
       </div>
 
       {t.status === "live" && liveA && liveB && liveMatch ? (
-        <BattleVote matchId={liveMatch.id} a={liveA} b={liveB} tally={state.tally} onVoted={() => mutate()} />
+        <BattleVote
+              matchId={liveMatch.id}
+              a={liveA}
+              b={liveB}
+              tally={state.tally}
+              endsAt={liveMatch.voteEndsAt}
+              serverTime={state.serverTime}
+              onVoted={refetch}
+            />
       ) : null}
 
       {open ? <SignupForm spotsLeft={spotsLeft} onDone={() => mutate()} /> : null}

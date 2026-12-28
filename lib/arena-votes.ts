@@ -38,11 +38,12 @@ export async function recordBattleVote(
     join arena_matches m on m.id = t.live_match_id and m.tournament_id = t.id
     where t.id = (select max(id) from arena_tournaments)
       and t.status = 'live' and m.status = 'live'
+      and (m.vote_ends_at is null or m.vote_ends_at > now())
       and (${matchId ?? null}::int is null or m.id = ${matchId ?? null}::int)
     on conflict (match_id, voter) do update set side = excluded.side, updated_at = now()
     returning match_id
   `) as { match_id: number }[]
-  return rows.length ? { ok: true } : { ok: false, error: "No battle is open for voting" }
+  return rows.length ? { ok: true } : { ok: false, error: "Voting is closed for this battle." }
 }
 
 export async function getMatchTally(matchId: number): Promise<ArenaTally> {

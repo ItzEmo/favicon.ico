@@ -37,6 +37,15 @@ export interface ArenaMatch {
   bId: number | null
   winnerId: number | null
   status: "pending" | "live" | "done"
+  // When set, voting closes at this time and the vote leader advances automatically.
+  voteEndsAt: string | null
+}
+
+export const VOTE_TIMER_SECONDS = [30, 60, 90, 120, 180, 300] as const
+
+export function formatClock(seconds: number) {
+  const s = Math.max(0, Math.ceil(seconds))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 }
 
 export interface ArenaTally {

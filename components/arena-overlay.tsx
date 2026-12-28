@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
 import useSWR from "swr"
-import { Swords, VolumeX } from "lucide-react"
+import { Swords, Timer, VolumeX } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { roundName, votePercent, type ArenaCue, type ArenaState, type ArenaTally } from "@/lib/arena-types"
+import { formatClock, roundName, votePercent, type ArenaCue, type ArenaState, type ArenaTally } from "@/lib/arena-types"
+import { useVoteCountdown } from "@/components/battle-vote"
 import { ArenaBracket } from "@/components/arena-bracket"
 import { CUE_DURATION, ChampionScene, ClashScene, IntroScene, WinnerScene } from "@/components/arena-scenes"
 import {
@@ -131,7 +132,15 @@ export function ArenaOverlay({
       ) : null}
 
       {showMatchup ? (
-        <MatchupBar a={a} b={b} label={label} name={t.name} tally={data.tally?.matchId === focus?.id ? data.tally : null} />
+        <MatchupBar
+          a={a}
+          b={b}
+          label={label}
+          name={t.name}
+          tally={data.tally?.matchId === focus?.id ? data.tally : null}
+          endsAt={focus?.status === "live" ? focus.voteEndsAt : null}
+          serverTime={data.serverTime}
+        />
       ) : null}
 
       {scene === "intro" ? <IntroScene key={playing?.key} name={t.name} count={data.entrants.length} /> : null}
@@ -184,14 +193,19 @@ function MatchupBar({
   label,
   name,
   tally,
+  endsAt,
+  serverTime,
 }: {
   a?: { artistName: string; songTitle: string }
   b?: { artistName: string; songTitle: string }
   label: string
   name: string
   tally: ArenaTally | null
+  endsAt: string | null
+  serverTime: string
 }) {
   const pct = votePercent(tally)
+  const left = useVoteCountdown(endsAt, serverTime)
   return (
     <div className="fixed inset-x-0 bottom-8 flex flex-col items-center gap-2 px-8">
       <span
@@ -231,6 +245,17 @@ function MatchupBar({
         <span className="whitespace-nowrap text-xs font-black uppercase tracking-[0.2em] text-foreground">
           Type A or B · <span className="tabular-nums">{pct.total}</span> {pct.total === 1 ? "vote" : "votes"}
         </span>
+        {left !== null ? (
+          <span
+            className={cn(
+              "flex items-center gap-1 rounded-full px-3 py-0.5 text-lg font-black tabular-nums",
+              left <= 0 ? "bg-foreground text-background" : left <= 10 ? "bg-destructive text-primary-foreground" : "bg-primary text-primary-foreground",
+            )}
+          >
+            <Timer className="size-4" aria-hidden="true" />
+            {left <= 0 ? "TIME" : formatClock(left)}
+          </span>
+        ) : null}
       </div>
     </div>
   )

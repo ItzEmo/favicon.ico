@@ -1,12 +1,38 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import useSWR from "swr"
-import { Check, Vote } from "lucide-react"
+import { Check, Timer, Vote } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { votePercent, type ArenaEntrant, type ArenaSide, type ArenaTally } from "@/lib/arena-types"
+import { formatClock, votePercent, type ArenaEntrant, type ArenaSide, type ArenaTally } from "@/lib/arena-types"
 import { getMyBattleVote, voteInBattle } from "@/app/actions/arena"
+
+// Seconds left on a battle's vote timer, corrected for clock drift against the
+// server. Fires onExpire once when it hits zero so the caller can refetch and
+// pick up the auto-advanced winner right away.
+export function useVoteCountdown(endsAt: string | null | undefined, serverTime: string, onExpire?: () => void) {
+  const [skew] = useState(() => Date.parse(serverTime) - Date.now())
+  const [now, setNow] = useState(() => Date.now())
+  const fired = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!endsAt) return
+    setNow(Date.now())
+    const id = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(id)
+  }, [endsAt])
+
+  const left = endsAt ? Math.max(0, (Date.parse(endsAt) - (now + skew)) / 1000) : null
+
+  useEffect(() => {
+    if (!endsAt || left === null || left > 0 || fired.current === endsAt) return
+    fired.current = endsAt
+    onExpire?.()
+  }, [endsAt, left, onExpire])
+
+  return left
+}
 
 export function VoteSplit({ tally, className }: { tally: ArenaTally | null; className?: string }) {
   const { a, b } = votePercent(tally)
@@ -23,18 +49,25 @@ export function BattleVote({
   a,
   b,
   tally,
+  endsAt,
+  serverTime,
   onVoted,
 }: {
   matchId: number
   a: ArenaEntrant
   b: ArenaEntrant
   tally: ArenaTally | null
+  endsAt: string | null
+  serverTime: string
   onVoted: () => void
 }) {
   const { data: mine, mutate } = useSWR(["my-battle-vote", matchId], () => getMyBattleVote(matchId))
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const pct = votePercent(tally)
+  const left = useVoteCountdown(endsAt, serverTime, onVoted)
+  const closed = left !== null && left <= 0
+  const tied = (tally?.a ?? 0) === (tally?.b ?? 0)
 
   function vote(side: ArenaSide) {
     setError(null)
@@ -58,9 +91,24 @@ export function BattleVote({
           <Vote className="size-4 text-primary" aria-hidden="true" />
           Vote for the winner
         </h3>
-        <span className="text-xs font-bold text-muted-foreground tabular-nums" aria-live="polite">
-          {pct.total} {pct.total === 1 ? "vote" : "votes"} · chat types A or B
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold text-muted-foreground tabular-nums">
+            {pct.total} {pct.total === 1 ? "vote" : "votes"} · chat types A or B
+          </span>
+          {left !== null ? (
+            <span
+              suppressHydrationWarning
+              className={cn(
+                "flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-black tabular-nums",
+                closed ? "bg-muted text-muted-foreground" : left <= 10 ? "bg-destructive text-primary-foreground" : "bg-primary text-primary-foreground",
+              )}
+            >
+              <Timer className="size-3" aria-hidden="true" />
+              {closed ? "Closed" : formatClock(left)}
+              <span className="sr-only">{closed ? "Voting closed" : "left to vote"}</span>
+            </span>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -70,7 +118,7 @@ export function BattleVote({
             <button
               key={side}
               type="button"
-              disabled={pending}
+              disabled={pending || closed}
               aria-pressed={chosen}
               onClick={() => vote(side)}
               className={cn(
@@ -105,8 +153,15 @@ export function BattleVote({
             </Link>
           ) : null}
         </p>
+      ) : closed ? (
+        <p className="text-xs font-semibold text-foreground" aria-live="polite">
+          {tied ? "Time's up and it's a tie. The host breaks it." : "Time's up. The vote leader advances."}
+        </p>
       ) : (
-        <p className="text-xs text-muted-foreground">One vote per person. Tap the other side to switch.</p>
+        <p className="text-xs text-muted-foreground">
+          {left !== null ? "When the timer runs out, the vote leader advances. " : ""}One vote per person. Tap the other
+          side to switch.
+        </p>
       )}
     </section>
   )
