@@ -1,11 +1,13 @@
-import { BrandIcon, SOCIAL_LABELS } from '@/components/brand-icon'
+import { BrandIcon, SOCIAL_LABELS, type SocialIconKind } from '@/components/brand-icon'
 import type { SocialLinkKind } from '@/lib/artist-links-types'
+import { DISCORD_INVITE_URL } from '@/lib/community'
 
 export function UnlockSocials({ socials }: { socials: { kind: SocialLinkKind; url: string }[] }) {
+  const buttons: { kind: SocialIconKind; url: string }[] = [...socials, { kind: 'discord', url: DISCORD_INVITE_URL }]
   return (
     <nav aria-label="Emo on social media">
       <ul className="flex items-center justify-center gap-3">
-        {socials.map(({ kind, url }, i) => (
+        {buttons.map(({ kind, url }, i) => (
           <li key={kind}>
             <a
               href={url}
