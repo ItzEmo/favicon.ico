@@ -6,6 +6,7 @@ import { SiteNav } from '@/components/site-nav'
 import { SiteFooter } from '@/components/site-footer'
 import { HoverMascot } from '@/components/hover-mascot'
 import { SnowCursor } from '@/components/snow-cursor'
+import { VoidBackground } from '@/components/void-background'
 import { isAdmin } from '@/lib/admin-auth'
 import { UnlockGate } from '@/components/unlock-gate'
 import { DjAudioProvider } from '@/components/dj-audio-provider'
@@ -88,6 +89,7 @@ export default async function RootLayout({
         {admin ? (
           <DjAudioProvider>
             <div id="top" className="electric-surface flex min-h-screen flex-col">
+              <VoidBackground />
               <SiteNav isAdmin={admin} />
               <QueueOffBanner />
               <main className="flex-1">{children}</main>
@@ -97,6 +99,7 @@ export default async function RootLayout({
           </DjAudioProvider>
         ) : (
           <div id="top" className="electric-surface flex min-h-screen flex-col">
+            <VoidBackground />
             <SiteNav isAdmin={admin} />
             <QueueOffBanner />
             <main className="flex-1">{children}</main>
