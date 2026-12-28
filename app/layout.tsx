@@ -18,6 +18,7 @@ import type { ArtistLinks } from '@/lib/artist-links-types'
 import { getFeaturedRelease } from '@/lib/latest-release'
 import { DEFAULT_UNLOCK_BG, getFeaturedTrackId, getUnlockBackground } from '@/lib/site-settings'
 import { getReleaseCountdown } from '@/lib/release-countdown'
+import { isReleaseDayOver } from '@/lib/release-day'
 import './globals.css'
 
 const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] })
@@ -81,7 +82,9 @@ export default async function RootLayout({
     getFeaturedTrackId().catch(() => null),
     getReleaseCountdown().catch(() => null),
   ])
-  const activeCountdown = countdown?.enabled && countdown.title && countdown.endsAt ? countdown : null
+  const releaseDayOver = countdown?.endsAt ? isReleaseDayOver(countdown.endsAt) : false
+  const activeCountdown =
+    countdown?.enabled && countdown.title && countdown.endsAt && !releaseDayOver ? countdown : null
   const latestRelease = await getFeaturedRelease(musicLinks.apple_music, featuredTrackId).catch(() => null)
   return (
     <html
