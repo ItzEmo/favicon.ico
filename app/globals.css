@@ -222,6 +222,102 @@
   background: radial-gradient(ellipse 70% 60% at 50% 45%, transparent 40%, oklch(0.1 0.06 292 / 0.75) 100%);
 }
 
+.void-bg {
+  --void-star-lit: oklch(0.86 0.12 300);
+  --void-star-mid: oklch(0.55 0.24 295);
+  --void-star-dark: oklch(0.24 0.14 290);
+  --void-star-shadow: oklch(0.06 0.05 290);
+  --void-glow: oklch(0.62 0.25 298);
+}
+
+/* Copies of the backdrop, masked to the smoky corners, drift slowly so the smoke appears to flow */
+.void-smoke {
+  position: absolute;
+  inset: -8%;
+  background: url("/images/void-bg.png") center / cover no-repeat;
+  mix-blend-mode: screen;
+  will-change: transform, opacity;
+}
+.void-smoke--a {
+  transform-origin: 10% 15%;
+  -webkit-mask-image: radial-gradient(ellipse 55% 60% at 12% 18%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 55% 60% at 12% 18%, #000 20%, transparent 75%);
+  animation: void-smoke-a 26s ease-in-out infinite alternate;
+}
+.void-smoke--b {
+  transform-origin: 88% 85%;
+  -webkit-mask-image: radial-gradient(ellipse 55% 60% at 88% 80%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 55% 60% at 88% 80%, #000 20%, transparent 75%);
+  animation: void-smoke-b 32s ease-in-out infinite alternate;
+}
+@keyframes void-smoke-a {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1.04); opacity: 0.32; }
+  50% { opacity: 0.5; }
+  100% { transform: translate3d(2.5%, 1.5%, 0) rotate(2.5deg) scale(1.1); opacity: 0.36; }
+}
+@keyframes void-smoke-b {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1.06); opacity: 0.38; }
+  50% { opacity: 0.28; }
+  100% { transform: translate3d(-2.5%, -2%, 0) rotate(-2deg) scale(1.12); opacity: 0.5; }
+}
+
+/* Soft light that follows the cursor; screen-blended so it lifts the smoke it passes over */
+.void-bg__light {
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in oklch, var(--void-glow) 45%, transparent) 0%, transparent 62%);
+  mix-blend-mode: screen;
+  opacity: 0.55;
+  will-change: transform;
+}
+
+.void-star {
+  position: absolute;
+  width: clamp(64px, 8.5vw, 150px);
+  aspect-ratio: 1;
+  perspective: 600px;
+}
+.void-star--a { left: 3%; top: 70%; }
+.void-star--b { left: 9%; top: 82%; width: clamp(52px, 7vw, 124px); }
+.void-star--c { right: 3%; top: calc(72px + 3vh); width: clamp(58px, 8vw, 140px); }
+
+.void-star__shadow,
+.void-star__body {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.void-star__shadow {
+  filter: blur(10px);
+}
+.void-star__shadow-shape {
+  fill: var(--void-star-shadow);
+}
+.void-star__body {
+  transform-style: preserve-3d;
+  --glow: 0.6;
+  filter:
+    drop-shadow(0 0 calc(6px + var(--glow) * 14px) color-mix(in oklch, var(--void-glow) calc(var(--glow) * 70%), transparent));
+}
+.void-star__rim {
+  stroke: var(--void-star-lit);
+  stroke-opacity: 0.55;
+  stroke-width: 1.2;
+}
+.void-star__gloss {
+  mix-blend-mode: screen;
+}
+.void-star__stop-lit { stop-color: var(--void-star-lit); }
+.void-star__stop-mid { stop-color: var(--void-star-mid); }
+.void-star__stop-dark { stop-color: var(--void-star-dark); }
+.void-star__stop-gloss { stop-color: var(--void-star-lit); stop-opacity: 0.95; }
+.void-star__stop-clear { stop-color: var(--void-star-lit); stop-opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .void-smoke { animation: none; opacity: 0.38; }
+}
+
 @keyframes live-eq {
   0%, 100% { transform: scaleY(0.35); }
   50% { transform: scaleY(1); }

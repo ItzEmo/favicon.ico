@@ -1,13 +1,30 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useId, useRef } from "react"
 
 type Star = { x: number; y: number; z: number; hue: number; sparkle: boolean }
+
+type GlossyStar = {
+  className: string
+  depth: number
+  rotate: number
+  floatAmp: number
+  floatSpeed: number
+  phase: number
+}
 
 const STAR_COUNT = 220
 const SPEED = 0.06
 const PARALLAX_PX = 28
 const TILT_DEG = 4
+
+const GLOSSY_STARS: GlossyStar[] = [
+  { className: "void-star--a", depth: 2.2, rotate: -8, floatAmp: 12, floatSpeed: 0.55, phase: 0 },
+  { className: "void-star--b", depth: 2.6, rotate: 7, floatAmp: 9, floatSpeed: 0.7, phase: 1.9 },
+  { className: "void-star--c", depth: 1.8, rotate: 4, floatAmp: 11, floatSpeed: 0.48, phase: 3.4 },
+]
+
+const STAR_PATH = "M50 0 C54 36 64 46 100 50 C64 54 54 64 50 100 C46 64 36 54 0 50 C36 46 46 36 50 0Z"
 
 function makeStar(z = Math.random()): Star {
   return {
@@ -20,18 +37,28 @@ function makeStar(z = Math.random()): Star {
 }
 
 export function VoidBackground() {
+  const uid = useId().replace(/:/g, "")
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const imageRef = useRef<HTMLDivElement>(null)
+  const smokeRefs = useRef<(HTMLDivElement | null)[]>([])
+  const lightRef = useRef<HTMLDivElement>(null)
+  const anchorRefs = useRef<(HTMLDivElement | null)[]>([])
+  const bodyRefs = useRef<(HTMLDivElement | null)[]>([])
+  const shadowRefs = useRef<(HTMLDivElement | null)[]>([])
+  const shadeRefs = useRef<(SVGLinearGradientElement | null)[]>([])
+  const glossRefs = useRef<(SVGRadialGradientElement | null)[]>([])
 
   useEffect(() => {
     const canvas = canvasRef.current
     const image = imageRef.current
+    const light = lightRef.current
     const ctx = canvas?.getContext("2d")
-    if (!canvas || !image || !ctx) return
+    if (!canvas || !image || !light || !ctx) return
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     const finePointer = window.matchMedia("(pointer: fine)").matches
     const stars = Array.from({ length: STAR_COUNT }, () => makeStar())
+    let centers: { x: number; y: number }[] = []
 
     let width = 0
     let height = 0
@@ -42,15 +69,70 @@ export function VoidBackground() {
       canvas.width = Math.round(width * dpr)
       canvas.height = Math.round(height * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      centers = anchorRefs.current.map((el) => {
+        const r = el?.getBoundingClientRect()
+        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: 0, y: 0 }
+      })
     }
     resize()
 
-    const target = { x: 0, y: 0 }
-    const current = { x: 0, y: 0 }
+    const target = { x: 0.2, y: -0.3 }
+    const current = { x: 0.2, y: -0.3 }
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return
       target.x = (e.clientX / width) * 2 - 1
       target.y = (e.clientY / height) * 2 - 1
+    }
+
+    const drawGlossyStars = (time: number) => {
+      const lightX = ((current.x + 1) / 2) * width
+      const lightY = ((current.y + 1) / 2) * height
+      const reach = Math.max(width, height) * 1.2
+
+      GLOSSY_STARS.forEach((star, i) => {
+        const body = bodyRefs.current[i]
+        const shadow = shadowRefs.current[i]
+        const center = centers[i]
+        if (!body || !shadow || !center) return
+
+        const wave = Math.sin((time / 1000) * star.floatSpeed + star.phase)
+        const lift = (wave + 1) / 2
+        const floatY = -wave * star.floatAmp
+        const sway = Math.sin((time / 1000) * star.floatSpeed * 0.6 + star.phase) * 4
+
+        const px = -current.x * PARALLAX_PX * star.depth
+        const py = -current.y * PARALLAX_PX * star.depth
+
+        const dx = lightX - center.x
+        const dy = lightY - center.y
+        const dist = Math.hypot(dx, dy) || 1
+        const nx = dx / dist
+        const ny = dy / dist
+        const intensity = Math.max(0.25, 1 - dist / reach)
+
+        body.style.transform = `translate3d(${px}px, ${py + floatY}px, 0) rotateX(${-current.y * 14}deg) rotateY(${current.x * 14}deg) rotate(${star.rotate + sway}deg)`
+        body.style.setProperty("--glow", intensity.toFixed(3))
+
+        const castX = -nx * (10 + lift * 18)
+        const castY = -ny * (10 + lift * 18) + 8
+        const shadowScale = 0.96 - lift * 0.12
+        shadow.style.transform = `translate3d(${px * 0.8 + castX}px, ${py * 0.8 + castY}px, 0) rotate(${star.rotate + sway}deg) scale(${shadowScale})`
+        shadow.style.opacity = (0.7 - lift * 0.3).toFixed(3)
+
+        const angle = (Math.atan2(ny, nx) * 180) / Math.PI + 180
+        shadeRefs.current[i]?.setAttribute("gradientTransform", `rotate(${angle.toFixed(1)} 0.5 0.5)`)
+        const gloss = glossRefs.current[i]
+        if (gloss) {
+          const gx = (0.5 + nx * 0.24).toFixed(3)
+          const gy = (0.5 + ny * 0.24).toFixed(3)
+          gloss.setAttribute("cx", gx)
+          gloss.setAttribute("cy", gy)
+          gloss.setAttribute("fx", gx)
+          gloss.setAttribute("fy", gy)
+        }
+      })
+
+      light.style.transform = `translate3d(${lightX}px, ${lightY}px, 0) translate(-50%, -50%)`
     }
 
     const draw = (dt: number, time: number) => {
@@ -59,10 +141,18 @@ export function VoidBackground() {
         target.x = Math.sin(time / 6000) * 0.5
         target.y = Math.cos(time / 8000) * 0.4
       }
-      current.x += (target.x - current.x) * Math.min(1, dt * 3)
-      current.y += (target.y - current.y) * Math.min(1, dt * 3)
+      const ease = reduceMotion ? 1 : Math.min(1, dt * 3)
+      current.x += (target.x - current.x) * ease
+      current.y += (target.y - current.y) * ease
 
       image.style.transform = `translate3d(${-current.x * PARALLAX_PX}px, ${-current.y * PARALLAX_PX}px, 0) rotateY(${current.x * TILT_DEG}deg) rotateX(${-current.y * TILT_DEG}deg) scale(1.12)`
+      smokeRefs.current.forEach((el, i) => {
+        if (!el) return
+        const depth = 1.4 + i * 0.5
+        el.style.transform = `translate3d(${-current.x * PARALLAX_PX * depth}px, ${-current.y * PARALLAX_PX * depth}px, 0)`
+      })
+
+      drawGlossyStars(time)
 
       ctx.clearRect(0, 0, width, height)
       const cx = width / 2 - current.x * PARALLAX_PX * 2.5
@@ -115,7 +205,12 @@ export function VoidBackground() {
       }
     }
 
-    window.addEventListener("resize", resize)
+    const onResize = () => {
+      resize()
+      if (reduceMotion) draw(0, 0)
+    }
+
+    window.addEventListener("resize", onResize)
     if (reduceMotion) {
       draw(0, 0)
     } else {
@@ -126,7 +221,7 @@ export function VoidBackground() {
 
     return () => {
       cancelAnimationFrame(frame)
-      window.removeEventListener("resize", resize)
+      window.removeEventListener("resize", onResize)
       window.removeEventListener("pointermove", onPointerMove)
       document.removeEventListener("visibilitychange", onVisibility)
     }
@@ -135,8 +230,86 @@ export function VoidBackground() {
   return (
     <div aria-hidden="true" className="void-bg pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       <div ref={imageRef} className="void-bg__image absolute inset-0" />
+
+      {["void-smoke--a", "void-smoke--b"].map((variant, i) => (
+        <div
+          key={variant}
+          ref={(el) => {
+            smokeRefs.current[i] = el
+          }}
+          className="absolute inset-0"
+        >
+          <div className={`void-smoke ${variant}`} />
+        </div>
+      ))}
+
+      <div ref={lightRef} className="void-bg__light absolute left-0 top-0" />
       <canvas ref={canvasRef} className="absolute inset-0 size-full" />
       <div className="void-bg__vignette absolute inset-0" />
+
+      {GLOSSY_STARS.map((star, i) => {
+        const shadeId = `${uid}-shade-${i}`
+        const glossId = `${uid}-gloss-${i}`
+        return (
+          <div
+            key={star.className}
+            ref={(el) => {
+              anchorRefs.current[i] = el
+            }}
+            className={`void-star ${star.className}`}
+          >
+            <div
+              ref={(el) => {
+                shadowRefs.current[i] = el
+              }}
+              className="void-star__shadow"
+            >
+              <svg viewBox="0 0 100 100" className="size-full">
+                <path d={STAR_PATH} className="void-star__shadow-shape" />
+              </svg>
+            </div>
+            <div
+              ref={(el) => {
+                bodyRefs.current[i] = el
+              }}
+              className="void-star__body"
+            >
+              <svg viewBox="0 0 100 100" className="size-full overflow-visible">
+                <defs>
+                  <linearGradient
+                    id={shadeId}
+                    ref={(el) => {
+                      shadeRefs.current[i] = el
+                    }}
+                    x1="0"
+                    y1="0.5"
+                    x2="1"
+                    y2="0.5"
+                  >
+                    <stop offset="0%" className="void-star__stop-lit" />
+                    <stop offset="55%" className="void-star__stop-mid" />
+                    <stop offset="100%" className="void-star__stop-dark" />
+                  </linearGradient>
+                  <radialGradient
+                    id={glossId}
+                    ref={(el) => {
+                      glossRefs.current[i] = el
+                    }}
+                    cx="0.5"
+                    cy="0.5"
+                    r="0.32"
+                  >
+                    <stop offset="0%" className="void-star__stop-gloss" />
+                    <stop offset="100%" className="void-star__stop-clear" />
+                  </radialGradient>
+                </defs>
+                <path d={STAR_PATH} fill={`url(#${shadeId})`} className="void-star__rim" />
+                <path d={STAR_PATH} fill={`url(#${glossId})`} className="void-star__gloss" />
+              </svg>
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
