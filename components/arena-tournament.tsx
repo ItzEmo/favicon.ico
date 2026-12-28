@@ -5,10 +5,12 @@ import useSWR from "swr"
 import { Check, Swords } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import type { ArenaState } from "@/lib/arena-types"
+import { ARENA_ENTRY_CENTS, ARENA_POT_PERCENT, formatUsd, type ArenaState } from "@/lib/arena-types"
 import { ArenaBracket } from "@/components/arena-bracket"
 import { BattleVote } from "@/components/battle-vote"
-import { signUpForArena } from "@/app/actions/arena"
+import { CheckoutDialog, type CheckoutSession } from "@/components/checkout-dialog"
+import { ArenaPotTermsDialog } from "@/components/arena-pot-terms-dialog"
+import { createArenaEntryCheckout } from "@/app/actions/arena"
 
 const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json())
 
@@ -43,6 +45,7 @@ export function ArenaTournament({ initial }: { initial: ArenaState }) {
               {`${state.entrants.length} / ${t.size} artists`}
               {t.status === "live" ? " · Battles are live" : t.status === "done" ? " · Finished" : ""}
             </span>
+            <span className="text-sm font-bold text-primary tabular-nums">{`Prize pot ${formatUsd(t.potCents)}`}</span>
           </div>
         </div>
         {t.status === "live" ? (
@@ -102,6 +105,45 @@ function SignupForm({ spotsLeft, onDone }: { spotsLeft: number; onDone: () => vo
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [joined, setJoined] = useState(false)
+  const [draft, setDraft] = useState<{
+    artistName: FormDataEntryValue | null
+    songTitle: FormDataEntryValue | null
+    songUrl: FormDataEntryValue | null
+    contact: FormDataEntryValue | null
+  } | null>(null)
+  const [checkout, setCheckout] = useState<CheckoutSession | null>(null)
+
+  const closeCheckout = useCallback(() => {
+    setCheckout(null)
+    onDone()
+  }, [onDone])
+
+  const paid = useCallback(() => {
+    setCheckout(null)
+    setJoined(true)
+    onDone()
+  }, [onDone])
+
+  function startCheckout() {
+    if (!draft) return
+    const fields = draft
+    setDraft(null)
+    setError(null)
+    startTransition(async () => {
+      const res = await createArenaEntryCheckout({ ...fields, acceptedPotTerms: true })
+      if (res.ok) {
+        setCheckout({
+          clientSecret: res.clientSecret,
+          sessionId: res.sessionId,
+          publishableKey: res.publishableKey,
+          title: `Arena entry · ${formatUsd(ARENA_ENTRY_CENTS)}`,
+        })
+      } else {
+        setError(res.error)
+        onDone()
+      }
+    })
+  }
 
   if (joined) {
     return (
@@ -113,22 +155,18 @@ function SignupForm({ spotsLeft, onDone }: { spotsLeft: number; onDone: () => vo
   }
 
   return (
+    <>
     <form
       className="flex flex-col gap-3"
       onSubmit={(ev) => {
         ev.preventDefault()
         const fd = new FormData(ev.currentTarget)
         setError(null)
-        startTransition(async () => {
-          const res = await signUpForArena({
-            artistName: fd.get("artistName"),
-            songTitle: fd.get("songTitle"),
-            songUrl: fd.get("songUrl"),
-            contact: fd.get("contact"),
-          })
-          if (res.ok) setJoined(true)
-          else setError(res.error ?? "Couldn't sign you up.")
-          onDone()
+        setDraft({
+          artistName: fd.get("artistName"),
+          songTitle: fd.get("songTitle"),
+          songUrl: fd.get("songUrl"),
+          contact: fd.get("contact"),
         })
       }}
     >
@@ -161,10 +199,18 @@ function SignupForm({ spotsLeft, onDone }: { spotsLeft: number; onDone: () => vo
           {error}
         </p>
       ) : null}
-      <Button type="submit" disabled={pending} className={cn("w-fit")}>
-        <Swords aria-hidden="true" />
-        {pending ? "Signing up..." : "Enter the Arena"}
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={pending} className={cn("w-fit")}>
+          <Swords aria-hidden="true" />
+          {pending ? "Starting checkout..." : `Pay ${formatUsd(ARENA_ENTRY_CENTS)} & enter`}
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          {`${ARENA_POT_PERCENT}% of every entry goes to the champion's prize pot.`}
+        </span>
+      </div>
     </form>
+    <ArenaPotTermsDialog open={draft !== null} onCancel={() => setDraft(null)} onAgree={startCheckout} />
+    <CheckoutDialog session={checkout} onClose={closeCheckout} onSuccess={paid} />
+    </>
   )
 }

@@ -38,6 +38,7 @@ import {
   type ArenaTally,
   votePercent,
   VOTE_TIMER_SECONDS,
+  formatUsd,
 } from "@/lib/arena-types"
 import { VoteSplit, useVoteCountdown } from "@/components/battle-vote"
 import {
@@ -288,8 +289,11 @@ function TournamentPanel({ state, run, pending }: { state: State; run: Run; pend
             {STATUS_LABEL[t.status]}
           </span>
           <span className="text-sm text-muted-foreground tabular-nums">
-            {state.entrants.length} / {t.size} artists
-          </span>
+  {state.entrants.length} / {t.size} artists
+  </span>
+  <span className="text-sm font-bold text-primary tabular-nums">
+  {`Prize pot ${formatUsd(t.potCents)}`}
+  </span>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <input

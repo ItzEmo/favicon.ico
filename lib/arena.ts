@@ -12,6 +12,7 @@ import type {
   ArenaStatus,
   ArenaTournament,
 } from "@/lib/arena-types"
+import { potFromPaidCents } from "@/lib/arena-types"
 
 type Row = Record<string, unknown>
 
@@ -26,6 +27,7 @@ function toTournament(r: Row): ArenaTournament {
     championId: r.champion_entrant_id == null ? null : Number(r.champion_entrant_id),
     cue: (r.cue as ArenaCue | null) ?? null,
     cueAt: r.cue_at ? new Date(r.cue_at as string).toISOString() : null,
+    potCents: potFromPaidCents(Number(r.paid_cents ?? 0)),
   }
 }
 
@@ -60,7 +62,9 @@ export async function getCurrentTournamentId(): Promise<number | null> {
 
 async function load(admin: boolean): Promise<ArenaState<ArenaAdminEntrant>> {
   await settleExpiredBattle()
-  const [t] = await sql`SELECT * FROM arena_tournaments ORDER BY id DESC LIMIT 1`
+  const [t] = await sql`
+    SELECT t.*, (SELECT coalesce(sum(e.amount_cents), 0)::int FROM arena_entrants e WHERE e.tournament_id = t.id) AS paid_cents
+    FROM arena_tournaments t ORDER BY t.id DESC LIMIT 1`
   const serverTime = new Date().toISOString()
   if (!t) return { tournament: null, entrants: [], matches: [], tally: null, serverTime }
   const tournament = toTournament(t)
