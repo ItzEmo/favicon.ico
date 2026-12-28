@@ -120,7 +120,7 @@
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.12 0.035 300);
+  --background: oklch(0.13 0.07 292);
   --foreground: oklch(0.96 0.01 310);
   --card: oklch(0.17 0.05 302);
   --card-foreground: oklch(0.96 0.01 310);
@@ -156,7 +156,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
     color-scheme: dark;
-    --background: oklch(0.12 0.035 300);
+    --background: oklch(0.13 0.07 292);
     --foreground: oklch(0.96 0.01 310);
     --card: oklch(0.17 0.05 302);
     --card-foreground: oklch(0.96 0.01 310);
@@ -202,16 +202,24 @@
   }
 }
 
-/* Site-wide backdrop echoing the "Built for the community" GIF: near-black violet with electric neon rails */
+/* Site-wide surface; the moving purple void is painted behind it by VoidBackground */
 .electric-surface {
   position: relative;
   isolation: isolate;
   background-color: var(--background);
-  background-image:
-    radial-gradient(60% 45% at 50% 0%, oklch(0.42 0.2 300 / 0.28), transparent 70%),
-    radial-gradient(35% 30% at 0% 55%, oklch(0.48 0.22 292 / 0.14), transparent 70%),
-    radial-gradient(35% 30% at 100% 80%, oklch(0.48 0.22 312 / 0.14), transparent 70%);
-  background-attachment: fixed;
+}
+
+.void-bg {
+  perspective: 900px;
+  background: var(--background);
+}
+.void-bg__image {
+  background: url("/images/void-bg.png") center / cover no-repeat;
+  transform: scale(1.12);
+  will-change: transform;
+}
+.void-bg__vignette {
+  background: radial-gradient(ellipse 70% 60% at 50% 45%, transparent 40%, oklch(0.1 0.06 292 / 0.75) 100%);
 }
 
 @keyframes live-eq {
