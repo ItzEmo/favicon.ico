@@ -34,6 +34,9 @@ import { AdminArenaTournament } from "@/components/admin-arena-tournament"
 import { getAdminArenaState } from "@/lib/arena"
 import { AdminBlog } from "@/components/admin-blog"
 import { cn } from "@/lib/utils"
+import { Timer } from "lucide-react"
+import { AdminReleaseCountdown } from "@/components/admin-release-countdown"
+import { getReleaseCountdown } from "@/lib/release-countdown"
 
 export const dynamic = "force-dynamic"
 
@@ -54,6 +57,7 @@ const SECTIONS = [
   { id: "arena", label: "Arena", icon: Swords },
   { id: "blog", label: "Blog", icon: Newspaper },
   { id: "my-music", label: "My Music", icon: Disc3 },
+  { id: "release", label: "Release", icon: Timer },
 ] as const
 
 type SectionId = (typeof SECTIONS)[number]["id"]
@@ -248,6 +252,17 @@ async function SectionContent({ section }: { section: SectionId }) {
         </>
       )
     }
+    case "release":
+      return (
+        <>
+          <SectionHeading
+            icon={Timer}
+            title="Release Countdown"
+            note="Count down to your next drop on the home page. Change the link, end date, or cover art anytime."
+          />
+          <AdminReleaseCountdown initial={await getReleaseCountdown()} />
+        </>
+      )
   }
 }
 
