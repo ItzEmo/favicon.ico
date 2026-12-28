@@ -42,10 +42,13 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
 
   const released = now !== null && now >= target
   const parts = now === null ? null : split(target - now)
-  const releaseDate = new Date(endsAt).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
+  // Server and first client render share a fixed UTC string; local time is shown once mounted.
+  const releaseDate = new Date(endsAt).toLocaleString(now === null ? "en-US" : undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+  ...(now === null ? { timeZone: "UTC" } : {}),
   })
+  const releaseDateLabel = now === null ? `${releaseDate} UTC` : releaseDate
 
   if (now !== null && isReleaseDayOver(endsAt, now)) return null
 
@@ -101,7 +104,7 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
               {title}
             </h2>
             <p className="text-sm text-muted-foreground">
-              {released ? `Released ${releaseDate}` : `Drops ${releaseDate}`}
+              {released ? `Released ${releaseDateLabel}` : `Drops ${releaseDateLabel}`}
             </p>
           </div>
 
