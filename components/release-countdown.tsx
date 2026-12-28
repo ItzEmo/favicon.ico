@@ -35,13 +35,22 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
   const [now, setNow] = useState<number | null>(null)
 
   useEffect(() => {
-    setNow(Date.now())
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [])
+    let id: ReturnType<typeof setTimeout>
+    // Schedule each tick on the exact boundary where the seconds digit changes,
+    // so the glow pulse (restarted per tick) lands with the number flip.
+    const tick = () => {
+      const current = Date.now()
+      setNow(current)
+      const untilNextSecond = (target - current) % 1000
+      id = setTimeout(tick, (untilNextSecond > 0 ? untilNextSecond : 1000) + 5)
+    }
+    tick()
+    return () => clearTimeout(id)
+  }, [target])
 
   const released = now !== null && now >= target
   const parts = now === null ? null : split(target - now)
+  const tickKey = now === null ? "pending" : Math.floor((target - now) / 1000)
   // Server and first client render share a fixed UTC string; local time is shown once mounted.
   const releaseDate = new Date(endsAt).toLocaleString(now === null ? "en-US" : undefined, {
   dateStyle: "medium",
@@ -51,6 +60,78 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
   const releaseDateLabel = now === null ? `${releaseDate} UTC` : releaseDate
 
   if (now !== null && isReleaseDayOver(endsAt, now)) return null
+
+  const displayParts = parts ?? UNITS.map(({ label }) => ({ label, value: null as number | null }))
+
+  if (compact) {
+    return (
+      <section aria-labelledby="release-countdown-title" className="mx-auto w-full max-w-sm sm:max-w-lg">
+        <div className="flex w-full items-center gap-3 rounded-2xl border border-foreground/20 bg-background/40 p-2 backdrop-blur-md sm:gap-4 sm:p-2.5">
+          <div className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-border bg-background sm:size-20">
+            {cover ? (
+              <img src={cover} alt={`Cover art for ${title}`} className="size-full object-cover" />
+            ) : (
+              <div className="flex size-full items-center justify-center">
+                <Disc3 className="size-8 text-primary/60" aria-hidden="true" />
+              </div>
+            )}
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col gap-1 text-left">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <p className="shrink-0 text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
+                {released ? "Out now" : "New"}
+              </p>
+              <h2
+                id="release-countdown-title"
+                className="truncate text-sm font-extrabold uppercase tracking-tight text-foreground sm:text-base"
+              >
+                {title}
+              </h2>
+            </div>
+
+            {released ? (
+              <p className="truncate text-xs text-muted-foreground">Released {releaseDateLabel}</p>
+            ) : (
+              <>
+                <div
+                  role="timer"
+                  aria-live="off"
+                  aria-label={`Time until ${title} releases`}
+                  className="flex items-baseline gap-2.5 font-mono tabular-nums sm:gap-3"
+                >
+                  {displayParts.map(({ label, value }) => (
+                    <span key={label} className="flex items-baseline gap-0.5">
+                      <span key={tickKey} className="text-lg font-bold text-foreground countdown-glow sm:text-xl">
+                        {value === null ? "--" : String(value).padStart(2, "0")}
+                      </span>
+                      <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                        {label.charAt(0)}
+                        <span className="sr-only">{label.slice(1)}</span>
+                      </span>
+                    </span>
+                  ))}
+                </div>
+                <p className="truncate text-xs text-muted-foreground">Drops {releaseDateLabel}</p>
+              </>
+            )}
+          </div>
+
+          {link && (
+            <a
+              href={link}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={released ? `Listen to ${title}` : linkLabel}
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <ArrowUpRight className="size-4" aria-hidden="true" />
+            </a>
+          )}
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section
@@ -119,8 +200,9 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
                   )}
                 >
                   <span
+                    key={tickKey}
                     className={cn(
-                      "font-mono font-bold tabular-nums text-foreground",
+                      "font-mono font-bold tabular-nums text-foreground countdown-glow",
                       compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl",
                     )}
                   >

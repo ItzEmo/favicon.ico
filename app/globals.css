@@ -1862,3 +1862,27 @@ html.snow-cursor :is(a, button, [role='button'], summary, label, select, input[t
 html.snow-cursor :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit']), textarea, [contenteditable='true']) {
   cursor: text;
 }
+
+/* Countdown digits: the element is re-keyed on every second tick, so this one-shot
+   flash restarts exactly when the number changes, then settles to a resting glow */
+.countdown-glow {
+  text-shadow:
+    0 0 4px color-mix(in oklab, var(--primary) 60%, transparent),
+    0 0 10px color-mix(in oklab, var(--primary) 30%, transparent);
+  animation: countdown-glow-pulse 900ms ease-out both;
+}
+@keyframes countdown-glow-pulse {
+  0% {
+    text-shadow:
+      0 0 8px color-mix(in oklab, var(--primary) 100%, transparent),
+      0 0 22px color-mix(in oklab, var(--primary) 75%, transparent);
+  }
+  100% {
+    text-shadow:
+      0 0 4px color-mix(in oklab, var(--primary) 60%, transparent),
+      0 0 10px color-mix(in oklab, var(--primary) 30%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .countdown-glow { animation: none; }
+}
