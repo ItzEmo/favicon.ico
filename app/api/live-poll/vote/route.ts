@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { isValidVoteKey, parseScore, recordLiveVote } from "@/lib/live-poll"
+import { chatVoter, parseSide } from "@/lib/arena-votes"
+import { castBattleVote } from "@/lib/arena-decide"
 
 export const dynamic = "force-dynamic"
 
@@ -7,7 +9,8 @@ export const dynamic = "force-dynamic"
 // Accepts GET query params or a POST JSON/form body with:
 //   key      - the vote key shown in the admin console
 //   user     - the viewer's TikTok username (also: username, nickname, uniqueId, userId)
-//   vote     - the score or chat message, e.g. 5, "9" or "10/10" (also: comment, message, score)
+//   vote     - the score or chat message, e.g. 5, "9" or "10/10" (also: comment, message, score),
+//              or "A" / "B" to vote in the Arena battle that is on stage
 // Extra fields such as platform or pollId are ignored; votes go to the poll that is currently open.
 async function handle(req: NextRequest) {
   const params = new URLSearchParams(req.nextUrl.searchParams)
@@ -47,6 +50,13 @@ async function handle(req: NextRequest) {
     ""
   const message =
     params.get("vote") ?? params.get("comment") ?? params.get("message") ?? params.get("score") ?? ""
+  // "A" / "B" goes to the Arena battle on stage; numbers go to the track poll.
+  const side = parseSide(message)
+  if (side) {
+    const result = await castBattleVote(chatVoter(voter), side)
+    return NextResponse.json(result, { status: result.ok ? 200 : 409 })
+  }
+
   const score = parseScore(message)
   if (score === null) return NextResponse.json({ ok: false, error: "No 1-10 score in message" })
 

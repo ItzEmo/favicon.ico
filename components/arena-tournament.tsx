@@ -1,12 +1,13 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useCallback, useState, useTransition } from "react"
 import useSWR from "swr"
 import { Check, Swords } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { ArenaState } from "@/lib/arena-types"
 import { ArenaBracket } from "@/components/arena-bracket"
+import { BattleVote } from "@/components/battle-vote"
 import { signUpForArena } from "@/app/actions/arena"
 
 const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json())
@@ -16,12 +17,16 @@ const field =
 
 export function ArenaTournament({ initial }: { initial: ArenaState }) {
   const { data, mutate } = useSWR<ArenaState>("/api/arena", fetcher, { fallbackData: initial, refreshInterval: 5000 })
+  const refetch = useCallback(() => void mutate(), [mutate])
   const state = data ?? initial
   const t = state.tournament
   if (!t) return null
 
   const spotsLeft = t.size - state.entrants.length
   const open = t.status === "signups" && t.signupsOpen && spotsLeft > 0
+  const liveMatch = state.matches.find((m) => m.id === t.liveMatchId && m.status === "live")
+  const liveA = state.entrants.find((e) => e.id === liveMatch?.aId)
+  const liveB = state.entrants.find((e) => e.id === liveMatch?.bId)
 
   return (
     <section aria-labelledby="arena-tournament" className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 sm:p-6">
@@ -47,6 +52,19 @@ export function ArenaTournament({ initial }: { initial: ArenaState }) {
           </span>
         ) : null}
       </div>
+
+      {t.status === "live" && liveA && liveB && liveMatch ? (
+        <BattleVote
+              matchId={liveMatch.id}
+              a={liveA}
+              b={liveB}
+              tally={state.tally}
+              endsAt={liveMatch.voteEndsAt}
+              suddenDeath={liveMatch.suddenDeath}
+              serverTime={state.serverTime}
+              onVoted={refetch}
+            />
+      ) : null}
 
       {open ? <SignupForm spotsLeft={spotsLeft} onDone={() => mutate()} /> : null}
       {t.status === "signups" && !open ? (

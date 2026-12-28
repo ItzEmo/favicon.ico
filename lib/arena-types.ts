@@ -37,13 +37,38 @@ export interface ArenaMatch {
   bId: number | null
   winnerId: number | null
   status: "pending" | "live" | "done"
+  // When set, voting closes at this time and the vote leader advances automatically.
+  voteEndsAt: string | null
+  // The timer ran out on a tie: the next vote that breaks it wins.
+  suddenDeath: boolean
+}
+
+export const VOTE_TIMER_SECONDS = [30, 60, 90, 120, 180, 300] as const
+
+export function formatClock(seconds: number) {
+  const s = Math.max(0, Math.ceil(seconds))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+}
+
+export interface ArenaTally {
+  matchId: number
+  a: number
+  b: number
 }
 
 export interface ArenaState<E extends ArenaEntrant = ArenaEntrant> {
   tournament: ArenaTournament | null
   entrants: E[]
   matches: ArenaMatch[]
+  // Crowd votes for the battle that is on stage, if any.
+  tally: ArenaTally | null
   serverTime: string
+}
+
+export function votePercent(tally: ArenaTally | null | undefined) {
+  const total = (tally?.a ?? 0) + (tally?.b ?? 0)
+  const a = total ? Math.round(((tally?.a ?? 0) / total) * 100) : 50
+  return { total, a, b: 100 - a }
 }
 
 export interface ArenaResult {

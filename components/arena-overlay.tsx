@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
 import useSWR from "swr"
-import { Swords, VolumeX } from "lucide-react"
+import { Swords, Timer, VolumeX, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { roundName, type ArenaCue, type ArenaState } from "@/lib/arena-types"
+import { formatClock, roundName, votePercent, type ArenaCue, type ArenaState, type ArenaTally } from "@/lib/arena-types"
+import { useSuddenDeathSting, useVoteCountdown } from "@/components/battle-vote"
 import { ArenaBracket } from "@/components/arena-bracket"
 import { CUE_DURATION, ChampionScene, ClashScene, IntroScene, WinnerScene } from "@/components/arena-scenes"
 import {
@@ -37,7 +38,7 @@ export function ArenaOverlay({
 }) {
   const { data } = useSWR<ArenaState>("/api/arena", fetcher, { refreshInterval: 1200 })
   const [playing, setPlaying] = useState<{ cue: ArenaCue; key: string; ms: number } | null>(null)
-  const [sounding, setSounding] = useState<ArenaCue | null>(null)
+  const [sounding, setSounding] = useState<string | null>(null)
   const audioState = useSyncExternalStore<ArenaAudioState>(subscribeArenaAudio, getArenaAudioState, () => "unsupported")
   const seenKey = useRef<string | null | undefined>(undefined)
 
@@ -70,7 +71,7 @@ export function ArenaOverlay({
     if (!sfxKey || !sfxCue) return
     const stop = playArenaSfx(sfxCue, volume)
     if (stop === SILENT) return
-    setSounding(sfxCue)
+    setSounding(CUE_LABEL[sfxCue])
     return () => {
       stop()
       setSounding(null)
@@ -89,6 +90,13 @@ export function ArenaOverlay({
       window.removeEventListener("keydown", unlock)
     }
   }, [volume])
+
+  const liveMatch = t?.liveMatchId ? data?.matches.find((m) => m.id === t.liveMatchId) : undefined
+  const stinging = useSuddenDeathSting(
+    liveMatch?.id,
+    liveMatch?.status === "live" && liveMatch.suddenDeath,
+    volume,
+  )
 
   if (!data || !t) return null
 
@@ -113,7 +121,7 @@ export function ArenaOverlay({
   return (
     <>
       {showBracket ? (
-        <div className="arena-rise fixed inset-x-8 bottom-8 flex flex-col gap-3 rounded-3xl border-2 border-foreground/15 bg-background/70 p-5 shadow-2xl shadow-primary/30 backdrop-blur-md">
+        <div className="arena-rise fixed inset-x-8 bottom-8 flex flex-col gap-3 rounded-3xl bg-background/70 p-5 shadow-2xl shadow-primary/30 backdrop-blur-md">
           <div className="flex items-center gap-2">
             <Swords className="size-4 text-primary" aria-hidden="true" />
             <span className="text-sm font-black uppercase tracking-[0.3em] text-foreground">{t.name}</span>
@@ -130,19 +138,32 @@ export function ArenaOverlay({
         </div>
       ) : null}
 
-      {showMatchup ? <MatchupBar a={a} b={b} label={label} name={t.name} /> : null}
+      {showMatchup ? (
+        <MatchupBar
+          a={a}
+          b={b}
+          label={label}
+          name={t.name}
+          tally={data.tally?.matchId === focus?.id ? data.tally : null}
+          endsAt={focus?.status === "live" ? focus.voteEndsAt : null}
+          suddenDeath={focus?.status === "live" && focus.suddenDeath}
+          serverTime={data.serverTime}
+        />
+      ) : null}
 
       {scene === "intro" ? <IntroScene key={playing?.key} name={t.name} count={data.entrants.length} /> : null}
       {scene === "clash" ? <ClashScene key={playing?.key} a={a} b={b} label={`${t.name} · ${label}`} /> : null}
       {scene === "winner" ? <WinnerScene key={playing?.key} winner={winner} loser={loser} label={label} /> : null}
       {scene === "champion" ? <ChampionScene key={playing?.key} champion={champion} name={t.name} /> : null}
 
-      {indicator && volume > 0 ? <SoundIndicator cue={sounding} state={audioState} /> : null}
+      {indicator && volume > 0 ? (
+        <SoundIndicator label={sounding ?? (stinging ? "Sudden death" : null)} state={audioState} />
+      ) : null}
     </>
   )
 }
 
-function SoundIndicator({ cue, state }: { cue: ArenaCue | null; state: ArenaAudioState }) {
+function SoundIndicator({ label, state }: { label: string | null; state: ArenaAudioState }) {
   const blocked = state !== "running" && state !== "unsupported" && state !== "closed"
   return (
     <div role="status" aria-live="polite" className="fixed right-6 top-6">
@@ -155,7 +176,7 @@ function SoundIndicator({ cue, state }: { cue: ArenaCue | null; state: ArenaAudi
           <VolumeX className="size-4 text-destructive" aria-hidden="true" />
           Sound blocked · click to enable
         </button>
-      ) : cue ? (
+      ) : label ? (
         <div className="arena-sfx-pill flex items-center gap-2 rounded-full border-2 border-primary/50 bg-background/85 px-4 py-2 shadow-lg shadow-primary/30 backdrop-blur-md">
           <span className="flex h-4 items-end gap-0.5" aria-hidden="true">
             {[0, 0.18, 0.36, 0.09].map((delay) => (
@@ -168,7 +189,7 @@ function SoundIndicator({ cue, state }: { cue: ArenaCue | null; state: ArenaAudi
           </span>
           <span className="text-xs font-black uppercase tracking-[0.2em] text-foreground">
             <span className="sr-only">Playing sound: </span>
-            {CUE_LABEL[cue]}
+            {label}
           </span>
         </div>
       ) : null}
@@ -181,12 +202,22 @@ function MatchupBar({
   b,
   label,
   name,
+  tally,
+  endsAt,
+  suddenDeath,
+  serverTime,
 }: {
   a?: { artistName: string; songTitle: string }
   b?: { artistName: string; songTitle: string }
   label: string
   name: string
+  tally: ArenaTally | null
+  endsAt: string | null
+  suddenDeath: boolean
+  serverTime: string
 }) {
+  const pct = votePercent(tally)
+  const left = useVoteCountdown(endsAt, serverTime)
   return (
     <div className="fixed inset-x-0 bottom-8 flex flex-col items-center gap-2 px-8">
       <span
@@ -212,6 +243,36 @@ function MatchupBar({
           </span>
           <span className="max-w-full truncate text-sm font-bold text-accent-foreground/80">{b?.songTitle}</span>
         </div>
+      </div>
+      <div
+        className="arena-drop flex w-full max-w-5xl items-center gap-3 rounded-full bg-background/85 px-4 py-2 shadow-xl backdrop-blur-md"
+        style={{ "--d": "0.4s" } as CSSProperties}
+      >
+        <span className="w-12 text-right text-lg font-black text-primary tabular-nums">{pct.a}%</span>
+        <div className="flex h-3 flex-1 overflow-hidden rounded-full bg-foreground/15">
+          <div className="h-full bg-primary transition-[width] duration-700 ease-out" style={{ width: `${pct.a}%` }} />
+          <div className="h-full bg-accent transition-[width] duration-700 ease-out" style={{ width: `${pct.b}%` }} />
+        </div>
+        <span className="w-12 text-lg font-black text-accent tabular-nums">{pct.b}%</span>
+        <span className="whitespace-nowrap text-xs font-black uppercase tracking-[0.2em] text-foreground">
+          Type A or B · <span className="tabular-nums">{pct.total}</span> {pct.total === 1 ? "vote" : "votes"}
+        </span>
+        {suddenDeath ? (
+          <span className="overlay-live flex items-center gap-1 whitespace-nowrap rounded-full bg-destructive px-3 py-0.5 text-lg font-black uppercase text-primary-foreground">
+            <Zap className="size-4" aria-hidden="true" />
+            Sudden death
+          </span>
+        ) : left !== null ? (
+          <span
+            className={cn(
+              "flex items-center gap-1 rounded-full px-3 py-0.5 text-lg font-black tabular-nums",
+              left <= 0 ? "bg-foreground text-background" : left <= 10 ? "bg-destructive text-primary-foreground" : "bg-primary text-primary-foreground",
+            )}
+          >
+            <Timer className="size-4" aria-hidden="true" />
+            {left <= 0 ? "TIME" : formatClock(left)}
+          </span>
+        ) : null}
       </div>
     </div>
   )

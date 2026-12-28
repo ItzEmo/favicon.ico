@@ -1,6 +1,8 @@
 import "server-only"
 
 import { sql } from "@/lib/db"
+import { getMatchTally } from "@/lib/arena-votes"
+import { settleExpiredBattle } from "@/lib/arena-decide"
 import type {
   ArenaAdminEntrant,
   ArenaCue,
@@ -36,6 +38,8 @@ function toMatch(r: Row): ArenaMatch {
     bId: r.b_entrant_id == null ? null : Number(r.b_entrant_id),
     winnerId: r.winner_entrant_id == null ? null : Number(r.winner_entrant_id),
     status: r.status as ArenaMatch["status"],
+    voteEndsAt: r.vote_ends_at ? new Date(r.vote_ends_at as string).toISOString() : null,
+    suddenDeath: r.sudden_death === true,
   }
 }
 
@@ -55,15 +59,19 @@ export async function getCurrentTournamentId(): Promise<number | null> {
 }
 
 async function load(admin: boolean): Promise<ArenaState<ArenaAdminEntrant>> {
+  await settleExpiredBattle()
   const [t] = await sql`SELECT * FROM arena_tournaments ORDER BY id DESC LIMIT 1`
   const serverTime = new Date().toISOString()
-  if (!t) return { tournament: null, entrants: [], matches: [], serverTime }
-  const [entrants, matches] = await Promise.all([
+  if (!t) return { tournament: null, entrants: [], matches: [], tally: null, serverTime }
+  const tournament = toTournament(t)
+  const [entrants, matches, tally] = await Promise.all([
     sql`SELECT * FROM arena_entrants WHERE tournament_id = ${t.id} ORDER BY seed NULLS LAST, created_at, id`,
     sql`SELECT * FROM arena_matches WHERE tournament_id = ${t.id} ORDER BY round, slot`,
+    tournament.liveMatchId ? getMatchTally(tournament.liveMatchId) : Promise.resolve(null),
   ])
   return {
-    tournament: toTournament(t),
+    tournament,
+    tally,
     entrants: entrants.map((e) => ({
       ...toEntrant(e),
       contact: admin ? ((e.contact as string | null) ?? null) : null,
