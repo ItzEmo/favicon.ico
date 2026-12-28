@@ -66,7 +66,7 @@ export function CommunityCta() {
 
         <div className="relative mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
           <a
-            href="https://discord.com/invite/bemo"
+            href="https://discord.gg/A7fpGVuGYm"
             target="_blank"
             rel="noopener noreferrer"
             className={cn(
