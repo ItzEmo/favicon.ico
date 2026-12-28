@@ -885,6 +885,7 @@
 .social-pill--tiktok { --brand-a: #25f4ee; --brand-b: #fe2c55; }
 .social-pill--instagram { --brand-a: #fa7e1e; --brand-b: #d62976; }
 .social-pill--youtube { --brand-a: #ff0033; --brand-b: #ff0033; }
+.social-pill--discord { --brand-a: #5865f2; --brand-b: #5865f2; }
 .social-pill::after {
   content: '';
   position: absolute;

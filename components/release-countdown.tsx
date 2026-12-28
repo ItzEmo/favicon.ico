@@ -66,7 +66,7 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
   if (compact) {
     return (
       <section aria-labelledby="release-countdown-title" className="mx-auto w-full max-w-sm sm:max-w-lg">
-        <div className="flex w-full items-center gap-3 rounded-2xl border border-foreground/20 bg-background/40 p-2 backdrop-blur-md sm:gap-4 sm:p-2.5">
+        <div className="flex w-full items-center gap-3 rounded-2xl border border-foreground/20 bg-background/40 p-2 backdrop-blur-md sm:gap-4 sm:p-2.5 sm:pr-5">
           <div className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-border bg-background sm:size-20">
             {cover ? (
               <img src={cover} alt={`Cover art for ${title}`} className="size-full object-cover" />
@@ -98,11 +98,11 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
                   role="timer"
                   aria-live="off"
                   aria-label={`Time until ${title} releases`}
-                  className="flex items-baseline gap-2.5 font-mono tabular-nums sm:gap-3"
+                  className="flex w-full items-baseline justify-between gap-1 font-mono tabular-nums sm:justify-start sm:gap-6"
                 >
                   {displayParts.map(({ label, value }) => (
                     <span key={label} className="flex items-baseline gap-0.5">
-                      <span key={tickKey} className="text-lg font-bold text-foreground countdown-glow sm:text-xl">
+                      <span key={tickKey} className="text-lg font-bold text-foreground countdown-glow sm:text-xl md:text-2xl">
                         {value === null ? "--" : String(value).padStart(2, "0")}
                       </span>
                       <span className="text-[11px] font-bold uppercase text-muted-foreground">

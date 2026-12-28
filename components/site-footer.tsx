@@ -2,6 +2,9 @@ import Link from "next/link"
 import Image from "next/image"
 import { getArtistLinks } from "@/lib/artist-links"
 import type { SocialLinkKind } from "@/lib/artist-links-types"
+import { DISCORD_INVITE_URL } from "@/lib/community"
+
+const DISCORD_LINK = { label: "Discord", href: DISCORD_INVITE_URL, external: true }
 
 const COLUMNS = [
   {
@@ -36,11 +39,14 @@ const SOCIALS: { label: string; kind: SocialLinkKind }[] = [
 async function loadSocialLinks() {
   try {
     const links = await getArtistLinks()
-    return SOCIALS.flatMap(({ label, kind }) =>
-      links[kind] ? [{ label, href: links[kind] as string, external: true }] : [],
-    )
+    return [
+      ...SOCIALS.flatMap(({ label, kind }) =>
+        links[kind] ? [{ label, href: links[kind] as string, external: true }] : [],
+      ),
+      DISCORD_LINK,
+    ]
   } catch {
-    return []
+    return [DISCORD_LINK]
   }
 }
 

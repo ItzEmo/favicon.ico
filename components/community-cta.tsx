@@ -1,6 +1,7 @@
 import { MessagesSquare, Users, Bell } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { DISCORD_INVITE_URL } from "@/lib/community"
 
 const PERKS = [
   {
@@ -66,7 +67,7 @@ export function CommunityCta() {
 
         <div className="relative mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
           <a
-            href="https://discord.com/invite/bemo"
+            href={DISCORD_INVITE_URL}
             target="_blank"
             rel="noopener noreferrer"
             className={cn(
