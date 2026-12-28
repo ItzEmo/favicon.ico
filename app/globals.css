@@ -273,71 +273,69 @@
   will-change: transform;
 }
 
+/* Star cluster cut from the reference art; percentages keep each star where it sat in the original */
+.void-cluster {
+  position: absolute;
+  left: 1%;
+  bottom: 1%;
+  width: clamp(220px, 30vw, 480px);
+  aspect-ratio: 940 / 820;
+}
+.void-cluster__smoke {
+  position: absolute;
+  inset: 0;
+  background: url("/images/stars/cluster-smoke.webp") center / 100% 100% no-repeat;
+  opacity: 0.85;
+  will-change: transform;
+  animation: void-cluster-smoke 14s ease-in-out infinite alternate;
+}
+@keyframes void-cluster-smoke {
+  0% { opacity: 0.7; filter: blur(0px); }
+  100% { opacity: 0.95; filter: blur(0.6px); }
+}
+
 .void-star {
   position: absolute;
-  width: clamp(64px, 8.5vw, 150px);
   aspect-ratio: 1;
   perspective: 600px;
 }
-.void-star--a { left: 3%; top: 70%; }
-.void-star--b { left: 9%; top: 82%; width: clamp(52px, 7vw, 124px); }
-.void-star--c { right: 3%; top: calc(72px + 3vh); width: clamp(58px, 8vw, 140px); }
+.void-star--a { left: 2.45%; top: 0.6%; width: 54.7%; }
+.void-star--b { left: 28.9%; top: 41.7%; width: 42.1%; }
+.void-star--c { left: 53.5%; top: 65%; width: 27.4%; }
 
 .void-star__shadow,
 .void-star__body {
   position: absolute;
   inset: 0;
+  background: var(--star-src) center / contain no-repeat;
   will-change: transform;
 }
 .void-star__shadow {
-  filter: blur(10px);
-}
-.void-star__shadow-shape {
-  fill: var(--void-star-shadow);
+  filter: brightness(0) blur(9px);
 }
 .void-star__body {
   transform-style: preserve-3d;
   --glow: 0.6;
+  --lx: 50%;
+  --ly: 50%;
   filter:
-    drop-shadow(0 0 calc(6px + var(--glow) * 14px) color-mix(in oklch, var(--void-glow) calc(var(--glow) * 70%), transparent));
+    brightness(calc(0.82 + var(--glow) * 0.35))
+    drop-shadow(0 0 calc(4px + var(--glow) * 12px) color-mix(in oklch, var(--void-glow) calc(var(--glow) * 75%), transparent));
 }
-  .void-star__rim {
-    fill: none;
-    stroke: var(--void-star-edge);
-    stroke-opacity: 0.85;
-    stroke-width: 1.4;
-    stroke-linejoin: round;
-  }
-  .void-star__inner-rim {
-    fill: none;
-    stroke: var(--void-star-lit);
-    stroke-opacity: 0.55;
-    stroke-width: 3.5;
-    filter: blur(1.2px);
-  }
-  .void-star__facet {
-    fill: var(--void-star-edge);
-    mix-blend-mode: screen;
-    opacity: 0.2;
-  }
-  .void-star__ridge {
-    stroke-width: 1.1;
-    stroke-linecap: round;
-    opacity: 0.8;
-  }
-  .void-star__gloss {
-    mix-blend-mode: screen;
-    opacity: 0.45;
-  }
-  .void-star__stop-ridge-end { stop-color: var(--void-star-edge); stop-opacity: 0.15; }
-  .void-star__stop-lit { stop-color: var(--void-star-mid); }
-  .void-star__stop-mid { stop-color: var(--void-star-dark); }
-.void-star__stop-dark { stop-color: var(--void-star-dark); }
-.void-star__stop-gloss { stop-color: var(--void-star-lit); stop-opacity: 0.95; }
-.void-star__stop-clear { stop-color: var(--void-star-lit); stop-opacity: 0; }
+/* Highlight masked to the star's own silhouette, sliding toward the light */
+.void-star__sheen {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at var(--lx) var(--ly), color-mix(in oklch, var(--void-star-lit) 85%, transparent) 0%, transparent 42%);
+  -webkit-mask: var(--star-src) center / contain no-repeat;
+  mask: var(--star-src) center / contain no-repeat;
+  mix-blend-mode: screen;
+  opacity: calc(0.25 + var(--glow) * 0.55);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .void-smoke { animation: none; opacity: 0.38; }
+  .void-cluster__smoke { animation: none; }
 }
 
 @keyframes live-eq {
