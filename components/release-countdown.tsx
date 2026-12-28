@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { ArrowUpRight, Disc3 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { isReleaseDayOver } from "@/lib/release-day"
 
 type Props = {
   title: string
@@ -45,6 +46,8 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
     dateStyle: "medium",
     timeStyle: "short",
   })
+
+  if (now !== null && isReleaseDayOver(endsAt, now)) return null
 
   return (
     <section
