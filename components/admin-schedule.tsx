@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useState, useTransition } from "react"
-import { ExternalLink, Plus, Trash2 } from "lucide-react"
+import { ChevronDown, ExternalLink, Plus, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { updateSchedule } from "@/app/actions/schedule"
 import {
@@ -18,7 +18,27 @@ import {
 
 const inputClass =
   "w-full min-w-0 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
-const selectClass = cn(inputClass, "appearance-auto")
+const selectClass =
+  "h-10 w-full min-w-0 appearance-none truncate rounded-xl border border-border bg-card/80 py-2 pl-3 pr-9 text-sm font-semibold text-foreground shadow-sm outline-none transition-colors hover:border-primary/50 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40 [color-scheme:dark] [&>option]:bg-card [&>option]:text-card-foreground"
+
+function AdminSelect({
+  className,
+  wrapperClassName,
+  children,
+  ...props
+}: React.ComponentProps<"select"> & { wrapperClassName?: string }) {
+  return (
+    <div className={cn("relative w-full min-w-0", wrapperClassName)}>
+      <select className={cn(selectClass, className)} {...props}>
+        {children}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+    </div>
+  )
+}
 const INHERIT = "__inherit"
 const OFF = "__off"
 
@@ -148,8 +168,9 @@ export function AdminSchedule({ schedule }: { schedule: Schedule }) {
                 </div>
                 <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
                   Icon
-                  <select
-                    className={cn(selectClass, "w-auto py-1.5")}
+                  <AdminSelect
+                    wrapperClassName="w-auto"
+                    className="h-9 w-auto py-1.5"
                     value={show.icon}
                     onChange={(e) => patchShow(show.id, { icon: e.target.value as ShowType["icon"] })}
                   >
@@ -158,7 +179,7 @@ export function AdminSchedule({ schedule }: { schedule: Schedule }) {
                         {i}
                       </option>
                     ))}
-                  </select>
+                  </AdminSelect>
                 </label>
               </div>
             </li>
@@ -230,10 +251,9 @@ export function AdminSchedule({ schedule }: { schedule: Schedule }) {
               <span className="w-24 shrink-0 text-sm font-bold text-foreground">{WEEKDAY_LONG[weekday]}</span>
               <div className="grid flex-1 gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(draft.slots.length, 1)}, minmax(0, 1fr))` }}>
                 {draft.slots.map((slot) => (
-                  <select
+                  <AdminSelect
                     key={slot.id}
                     aria-label={`${WEEKDAY_LONG[weekday]} ${slot.label}`}
-                    className={selectClass}
                     value={draft.weekly[weekday]?.[slot.id] ?? OFF}
                     onChange={(e) => {
                       const weekly = draft.weekly.map((d, i) =>
@@ -248,7 +268,7 @@ export function AdminSchedule({ schedule }: { schedule: Schedule }) {
                         {s.name}
                       </option>
                     ))}
-                  </select>
+                            </AdminSelect>
                 ))}
               </div>
             </li>
@@ -327,8 +347,7 @@ export function AdminSchedule({ schedule }: { schedule: Schedule }) {
                         return (
                           <label key={slot.id} className="flex flex-col gap-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                             {slot.label}
-                            <select
-                              className={selectClass}
+                            <AdminSelect
                               value={value}
                               onChange={(e) => {
                                 const shows = { ...o.shows }
@@ -344,7 +363,7 @@ export function AdminSchedule({ schedule }: { schedule: Schedule }) {
                                   {s.name}
                                 </option>
                               ))}
-                            </select>
+                  </AdminSelect>
                           </label>
                         )
                       })}
