@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import type { PoolClient } from "pg"
+import { head } from "@vercel/blob"
+import { isArenaSongPath, MAX_ARENA_SONG_BYTES } from "@/lib/arena-song"
 import { auth } from "@/lib/auth"
 import { getVoterSide, siteVoter } from "@/lib/arena-votes"
 import { castBattleVote, decideMatch } from "@/lib/arena-decide"
@@ -85,6 +87,7 @@ export async function createArenaEntryCheckout(input: {
   artistName: unknown
   songTitle: unknown
   songUrl: unknown
+  songPath?: unknown
   contact: unknown
   acceptedPotTerms: unknown
 }): Promise<ArenaCheckoutResult> {
@@ -96,6 +99,13 @@ export async function createArenaEntryCheckout(input: {
   const songUrl = validUrl(rawUrl)
   if (!artistName || !songTitle) return { ok: false, error: "Artist name and song title are required." }
   if (rawUrl && !songUrl) return { ok: false, error: "That song link doesn't look right." }
+
+  const songPath = clean(input.songPath, 200) || null
+  if (songPath) {
+    if (!isArenaSongPath(songPath)) return { ok: false, error: "That song file couldn't be used." }
+    const blob = await head(songPath).catch(() => null)
+    if (!blob || blob.size > MAX_ARENA_SONG_BYTES) return { ok: false, error: "That song file couldn't be found. Try uploading again." }
+  }
 
   const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
   if (!publishableKey) return { ok: false, error: "Payments aren't set up yet." }
@@ -140,9 +150,9 @@ export async function createArenaEntryCheckout(input: {
 
     await c.query(
       `INSERT INTO arena_pending_entries
-         (id, tournament_id, artist_name, song_title, song_url, contact, ip_hash, amount_cents, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9))`,
-      [entryId, t.id, artistName, songTitle, songUrl, contact, ipHash, ARENA_ENTRY_CENTS, HOLD_MINUTES],
+         (id, tournament_id, artist_name, song_title, song_url, song_path, contact, ip_hash, amount_cents, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10))`,
+      [entryId, t.id, artistName, songTitle, songUrl, songPath, contact, ipHash, ARENA_ENTRY_CENTS, HOLD_MINUTES],
     )
     return { ok: true }
   })

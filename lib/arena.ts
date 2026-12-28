@@ -79,6 +79,7 @@ async function load(admin: boolean): Promise<ArenaState<ArenaAdminEntrant>> {
     entrants: entrants.map((e) => ({
       ...toEntrant(e),
       contact: admin ? ((e.contact as string | null) ?? null) : null,
+    songPath: admin ? ((e.song_path as string | null) ?? null) : null,
     })),
     matches: matches.map(toMatch),
     serverTime,
@@ -88,7 +89,7 @@ async function load(admin: boolean): Promise<ArenaState<ArenaAdminEntrant>> {
 // Public view: no contact details ever leave the server.
 export async function getArenaState(): Promise<ArenaState> {
   const state = await load(false)
-  return { ...state, entrants: state.entrants.map(({ contact: _contact, ...e }) => e) }
+  return { ...state, entrants: state.entrants.map(({ contact: _contact, songPath: _songPath, ...e }) => e) }
 }
 
 export async function getAdminArenaState(): Promise<ArenaState<ArenaAdminEntrant>> {

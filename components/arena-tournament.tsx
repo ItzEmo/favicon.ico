@@ -1,11 +1,13 @@
 "use client"
 
-import { useCallback, useState, useTransition } from "react"
+import { useCallback, useRef, useState, useTransition } from "react"
 import useSWR from "swr"
-import { Check, Swords } from "lucide-react"
+import { upload } from "@vercel/blob/client"
+import { Check, Music, Swords, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { ARENA_ENTRY_CENTS, ARENA_POT_PERCENT, formatUsd, type ArenaState } from "@/lib/arena-types"
+import { ARENA_ENTRY_CENTS, formatUsd, type ArenaState } from "@/lib/arena-types"
+import { ARENA_SONG_PREFIX, MAX_ARENA_SONG_BYTES } from "@/lib/arena-song"
 import { ArenaBracket } from "@/components/arena-bracket"
 import { BattleVote } from "@/components/battle-vote"
 import { CheckoutDialog, type CheckoutSession } from "@/components/checkout-dialog"
@@ -112,6 +114,28 @@ function SignupForm({ spotsLeft, onDone }: { spotsLeft: number; onDone: () => vo
     contact: FormDataEntryValue | null
   } | null>(null)
   const [checkout, setCheckout] = useState<CheckoutSession | null>(null)
+  const [songFile, setSongFile] = useState<File | null>(null)
+  const [uploadedPath, setUploadedPath] = useState<string | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  function pickSong(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null
+    setUploadedPath(null)
+    if (file && file.size > MAX_ARENA_SONG_BYTES) {
+      setError("Song file must be under 50 MB.")
+      setSongFile(null)
+      e.target.value = ""
+      return
+    }
+    setError(null)
+    setSongFile(file)
+  }
+
+  function clearSong() {
+    setSongFile(null)
+    setUploadedPath(null)
+    if (fileRef.current) fileRef.current.value = ""
+  }
 
   const closeCheckout = useCallback(() => {
     setCheckout(null)
@@ -130,7 +154,23 @@ function SignupForm({ spotsLeft, onDone }: { spotsLeft: number; onDone: () => vo
     setDraft(null)
     setError(null)
     startTransition(async () => {
-      const res = await createArenaEntryCheckout({ ...fields, acceptedPotTerms: true })
+      let songPath = uploadedPath
+      if (songFile && !songPath) {
+        try {
+          const safeName = songFile.name.replace(/[^\w.\- ]+/g, "_")
+          const blob = await upload(`${ARENA_SONG_PREFIX}${safeName}`, songFile, {
+            access: "private",
+            handleUploadUrl: "/api/arena/song",
+            multipart: songFile.size > 8 * 1024 * 1024,
+          })
+          songPath = blob.pathname
+          setUploadedPath(songPath)
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Couldn't upload your song file.")
+          return
+        }
+      }
+      const res = await createArenaEntryCheckout({ ...fields, songPath, acceptedPotTerms: true })
       if (res.ok) {
         setCheckout({
           clientSecret: res.clientSecret,
@@ -189,6 +229,37 @@ function SignupForm({ spotsLeft, onDone }: { spotsLeft: number; onDone: () => vo
           Song link <span className="font-normal text-muted-foreground">(optional)</span>
           <input name="songUrl" type="url" maxLength={500} placeholder="https://" className={field} />
         </label>
+        <div className="flex flex-col gap-1.5 text-sm font-bold text-foreground">
+          <label htmlFor="arena-song-file">
+            Or upload the song <span className="font-normal text-muted-foreground">(optional, under 50 MB)</span>
+          </label>
+          {songFile ? (
+            <div className="flex min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-3 py-2">
+              <Music className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate font-normal">{songFile.name}</span>
+              <button
+                type="button"
+                onClick={clearSong}
+                className="shrink-0 rounded-md p-1 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-4" aria-hidden="true" />
+                <span className="sr-only">Remove song file</span>
+              </button>
+            </div>
+          ) : null}
+          <input
+            ref={fileRef}
+            id="arena-song-file"
+            type="file"
+            accept=".mp3,.m4a,.aac,.wav,.flac,.ogg,audio/*"
+            onChange={pickSong}
+            className={cn(
+              field,
+              "font-normal file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-2 file:py-1 file:text-xs file:font-bold file:text-primary-foreground",
+              songFile && "sr-only",
+            )}
+          />
+        </div>
         <label className="flex flex-col gap-1.5 text-sm font-bold text-foreground">
           Email or socials <span className="font-normal text-muted-foreground">(only the host sees this)</span>
           <input name="contact" maxLength={120} className={field} />
@@ -204,9 +275,6 @@ function SignupForm({ spotsLeft, onDone }: { spotsLeft: number; onDone: () => vo
           <Swords aria-hidden="true" />
           {pending ? "Starting checkout..." : `Pay ${formatUsd(ARENA_ENTRY_CENTS)} & enter`}
         </Button>
-        <span className="text-xs text-muted-foreground">
-          {`${ARENA_POT_PERCENT}% of every entry goes to the champion's prize pot.`}
-        </span>
       </div>
     </form>
     <ArenaPotTermsDialog open={draft !== null} onCancel={() => setDraft(null)} onAgree={startCheckout} />
