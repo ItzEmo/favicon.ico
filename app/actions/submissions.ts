@@ -109,10 +109,7 @@ export async function getQueue(): Promise<QueueItem[]> {
   const rows = (await sql`
     SELECT s.track_id, s.url, s.title, s.submitted_by, s.source, s.line, s.boosted, s.created_at,
            s.audio_pathname, s.user_id,
-           (COALESCE(u.crowned, false) OR EXISTS (
-             SELECT 1 FROM "user" cu
-             WHERE cu.crowned AND s.submitter_email IS NOT NULL AND lower(cu.email) = s.submitter_email
-           )) AS crowned,
+           COALESCE(u.crowned, false) AS crowned,
            s.notes, s.track_kind, s.is_ai
     FROM submissions s
     LEFT JOIN "user" u ON u.id = s.user_id
@@ -135,10 +132,7 @@ export async function getNowPlaying(): Promise<QueueItem | null> {
   const rows = (await sql`
     SELECT s.track_id, s.url, s.title, s.submitted_by, s.source, s.line, s.boosted, s.created_at,
            s.audio_pathname, s.user_id,
-           (COALESCE(u.crowned, false) OR EXISTS (
-             SELECT 1 FROM "user" cu
-             WHERE cu.crowned AND s.submitter_email IS NOT NULL AND lower(cu.email) = s.submitter_email
-           )) AS crowned,
+           COALESCE(u.crowned, false) AS crowned,
            s.notes, s.track_kind, s.is_ai
     FROM submissions s
     LEFT JOIN "user" u ON u.id = s.user_id
