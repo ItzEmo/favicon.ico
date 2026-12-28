@@ -2,7 +2,7 @@
 
 import { useActionState, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { Disc3, ImagePlus, Loader2, Trash2 } from "lucide-react"
+import { ChevronDown, Disc3, ImagePlus, Loader2, Trash2 } from "lucide-react"
 import { clearLinkRelease, saveLinkRelease, type LinkReleaseState } from "@/app/actions/link-release"
 import { ReleaseCard } from "@/components/release-card"
 import {
@@ -189,19 +189,25 @@ export function LinkReleaseEditor({
             <label htmlFor="release-eyebrow" className="text-sm font-semibold text-foreground">
               Label
             </label>
-            <select
-              id="release-eyebrow"
-              name="eyebrow"
-              value={eyebrow}
-              onChange={(e) => setEyebrow(e.target.value as ReleaseEyebrow)}
-              className={inputClass}
-            >
-              {(Object.entries(RELEASE_EYEBROWS) as [ReleaseEyebrow, string][]).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <div className="relative w-full min-w-0">
+              <select
+                id="release-eyebrow"
+                name="eyebrow"
+                value={eyebrow}
+                onChange={(e) => setEyebrow(e.target.value as ReleaseEyebrow)}
+                className="h-10 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl border border-border bg-card/80 py-2 pl-3 pr-9 text-sm font-semibold text-foreground shadow-sm outline-none transition-colors hover:border-primary/50 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40 [color-scheme:dark] [&>option]:bg-card [&>option]:text-card-foreground"
+              >
+                {(Object.entries(RELEASE_EYEBROWS) as [ReleaseEyebrow, string][]).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+            </div>
           </div>
         </div>
 

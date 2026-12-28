@@ -24,19 +24,22 @@ import { discoFont, glassFont, travelersFont } from "@/lib/glass-font"
 import { GlassFilterDefs } from "@/components/glass-filter-defs"
 import { cn } from "@/lib/utils"
 
-function SelectField({ id, children, ...props }: React.ComponentProps<"select">) {
+function SelectField({ id, children, className, ...props }: React.ComponentProps<"select">) {
   return (
-    <div className="relative">
+    <div className="relative w-full min-w-0">
       <select
         id={id}
         {...props}
-className="h-11 w-full cursor-pointer appearance-none rounded-full border border-foreground/10 bg-foreground/5 pr-11 pl-5 text-sm font-semibold text-foreground shadow-inner backdrop-blur-md transition-colors outline-none hover:bg-foreground/10 focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-primary/40 [&>option]:bg-card [&>option]:text-foreground"
-  >
-  {children}
-  </select>
-  <ChevronDown
-  aria-hidden="true"
-  className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-muted-foreground"
+        className={cn(
+          "h-10 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl border border-border bg-card/80 py-2 pl-3 pr-9 text-sm font-semibold text-foreground shadow-sm outline-none transition-colors hover:border-primary/50 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40 [color-scheme:dark] [&>option]:bg-card [&>option]:text-card-foreground",
+          className,
+        )}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
       />
     </div>
   )
