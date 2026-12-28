@@ -393,6 +393,31 @@ function Entrants({ state, run }: { state: State; run: Run }) {
                     aria-label={`${e.artistName} – ${e.songTitle}`}
                   />
                 ) : null}
+                {state.songs
+                  .filter((s) => s.entrantId === e.id)
+                  .map((s) => (
+                    <div key={s.round} className="mt-1 flex min-w-0 flex-col">
+                      <span className="truncate text-xs text-muted-foreground">
+                        <span className="font-bold text-foreground">{`${roundName(s.round, t.size)}: `}</span>
+                        {s.songUrl ? (
+                          <a href={s.songUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                            {s.songTitle}
+                          </a>
+                        ) : (
+                          s.songTitle
+                        )}
+                      </span>
+                      {s.songPath ? (
+                        <audio
+                          controls
+                          preload="none"
+                          src={arenaSongUrl(s.songPath)}
+                          className="mt-1 h-8 w-full max-w-xs"
+                          aria-label={`${e.artistName} – ${roundName(s.round, t.size)} – ${s.songTitle}`}
+                        />
+                      ) : null}
+                    </div>
+                  ))}
               </div>
               {editable ? (
                 <div className="flex shrink-0 items-center gap-1">

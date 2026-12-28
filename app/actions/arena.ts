@@ -18,9 +18,13 @@ import { getCatalogPriceId } from "@/lib/stripe-catalog"
 import {
   ARENA_ENTRY_CENTS,
   ARENA_SIZES,
+  isSongRoundLocked,
   minEntrants,
+  roundName,
   totalRounds,
   type ArenaCue,
+  type ArenaMatch,
+  type ArenaStatus,
   type ArenaResult,
   type ArenaSeedMode,
   type ArenaSide,
@@ -92,6 +96,9 @@ export async function createArenaEntryCheckout(input: {
   acceptedPotTerms: unknown
 }): Promise<ArenaCheckoutResult> {
   if (input.acceptedPotTerms !== true) return { ok: false, error: "Please agree to the prize pot terms first." }
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user) return { ok: false, error: "Sign in to enter, so you can manage your battle songs." }
+  const userId = session.user.id
   const artistName = clean(input.artistName, MAX_NAME)
   const songTitle = clean(input.songTitle, MAX_TITLE)
   const contact = clean(input.contact, MAX_CONTACT) || null
@@ -135,24 +142,24 @@ export async function createArenaEntryCheckout(input: {
     }
 
     const { rows: dupes } = await c.query(
-      "SELECT 1 FROM arena_entrants WHERE tournament_id = $1 AND (lower(artist_name) = lower($2) OR ($3::text IS NOT NULL AND ip_hash = $3)) LIMIT 1",
-      [t.id, artistName, ipHash],
+      `SELECT 1 FROM arena_entrants WHERE tournament_id = $1
+         AND (lower(artist_name) = lower($2) OR user_id = $4 OR ($3::text IS NOT NULL AND ip_hash = $3)) LIMIT 1`,
+      [t.id, artistName, ipHash, userId],
     )
     if (dupes.length) return { ok: false, error: "You're already signed up for this battle." }
 
     // A visitor who backs out of checkout and tries again replaces their own hold.
-    if (ipHash) {
-      await c.query(
-        "UPDATE arena_pending_entries SET status = 'abandoned' WHERE tournament_id = $1 AND status = 'pending' AND ip_hash = $2",
-        [t.id, ipHash],
-      )
-    }
+    await c.query(
+      `UPDATE arena_pending_entries SET status = 'abandoned'
+       WHERE tournament_id = $1 AND status = 'pending' AND (user_id = $3 OR ($2::text IS NOT NULL AND ip_hash = $2))`,
+      [t.id, ipHash, userId],
+    )
 
     await c.query(
       `INSERT INTO arena_pending_entries
-         (id, tournament_id, artist_name, song_title, song_url, song_path, contact, ip_hash, amount_cents, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10))`,
-      [entryId, t.id, artistName, songTitle, songUrl, songPath, contact, ipHash, ARENA_ENTRY_CENTS, HOLD_MINUTES],
+         (id, tournament_id, artist_name, song_title, song_url, song_path, contact, ip_hash, amount_cents, expires_at, user_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10), $11)`,
+      [entryId, t.id, artistName, songTitle, songUrl, songPath, contact, ipHash, ARENA_ENTRY_CENTS, HOLD_MINUTES, userId],
     )
     return { ok: true }
   })
@@ -184,6 +191,158 @@ export async function createArenaEntryCheckout(input: {
     await sql`UPDATE arena_pending_entries SET status = 'abandoned' WHERE id = ${entryId}::uuid AND status = 'pending'`
     return { ok: false, error: "Couldn't start checkout. Please try again." }
   }
+}
+
+export type MyArenaSongs =
+  | { signedIn: false }
+  | {
+      signedIn: true
+      entry: null | {
+        artistName: string
+        rounds: {
+          round: number
+          name: string
+          songTitle: string | null
+          songUrl: string | null
+          hasFile: boolean
+          locked: boolean
+        }[]
+      }
+    }
+
+async function loadMyEntry(userId: string) {
+  const [t] = await sql`SELECT id, size, status FROM arena_tournaments ORDER BY id DESC LIMIT 1`
+  if (!t) return null
+  const [e] = await sql`
+    SELECT id, artist_name, song_title, song_url, song_path FROM arena_entrants
+    WHERE tournament_id = ${t.id} AND user_id = ${userId} LIMIT 1`
+  if (!e) return null
+  const [matchRows, songRows] = await Promise.all([
+    sql`SELECT * FROM arena_matches WHERE tournament_id = ${t.id}`,
+    sql`SELECT * FROM arena_entrant_songs WHERE entrant_id = ${e.id}`,
+  ])
+  const matches: ArenaMatch[] = matchRows.map((r) => ({
+    id: Number(r.id),
+    round: Number(r.round),
+    slot: Number(r.slot),
+    aId: r.a_entrant_id == null ? null : Number(r.a_entrant_id),
+    bId: r.b_entrant_id == null ? null : Number(r.b_entrant_id),
+    winnerId: r.winner_entrant_id == null ? null : Number(r.winner_entrant_id),
+    status: r.status as ArenaMatch["status"],
+    voteEndsAt: null,
+    suddenDeath: false,
+  }))
+  return {
+    tournament: { id: Number(t.id), size: Number(t.size), status: t.status as ArenaStatus },
+    entrant: e,
+    matches,
+    songs: songRows,
+  }
+}
+
+export async function getMyArenaSongs(): Promise<MyArenaSongs> {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user) return { signedIn: false }
+  const mine = await loadMyEntry(session.user.id)
+  if (!mine) return { signedIn: true, entry: null }
+  const { tournament: t, entrant: e, matches, songs } = mine
+  const eid = Number(e.id)
+  const rounds = Array.from({ length: totalRounds(t.size) }, (_, i) => {
+    const round = i + 1
+    const s = round === 1 ? e : songs.find((x) => Number(x.round) === round)
+    return {
+      round,
+      name: roundName(round, t.size),
+      songTitle: (s?.song_title as string | null) ?? null,
+      songUrl: (s?.song_url as string | null) ?? null,
+      hasFile: Boolean(s?.song_path),
+      locked: isSongRoundLocked(t.status, matches, eid, round),
+    }
+  })
+  return { signedIn: true, entry: { artistName: String(e.artist_name), rounds } }
+}
+
+export async function saveMyArenaSong(input: {
+  round: unknown
+  songTitle: unknown
+  songUrl: unknown
+  songPath?: unknown
+  keepFile?: unknown
+}): Promise<ArenaResult> {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user) return { ok: false, error: "Sign in to change your songs." }
+
+  const round = Number(input.round)
+  const songTitle = clean(input.songTitle, MAX_TITLE)
+  const rawUrl = clean(input.songUrl, MAX_URL)
+  const songUrl = validUrl(rawUrl)
+  if (!songTitle) return { ok: false, error: "Add the song title." }
+  if (rawUrl && !songUrl) return { ok: false, error: "That song link doesn't look right." }
+
+  const newPath = clean(input.songPath, 200) || null
+  if (newPath) {
+    if (!isArenaSongPath(newPath)) return { ok: false, error: "That song file couldn't be used." }
+    const blob = await head(newPath).catch(() => null)
+    if (!blob || blob.size > MAX_ARENA_SONG_BYTES) return { ok: false, error: "That song file couldn't be found. Try uploading again." }
+  }
+
+  return inTransaction(async (c): Promise<ArenaResult> => {
+    // Locking the tournament row serializes saves against the host deciding battles.
+    const { rows: tr } = await c.query(
+      "SELECT id, size, status FROM arena_tournaments ORDER BY id DESC LIMIT 1 FOR UPDATE",
+    )
+    const t = tr[0]
+    if (!t) return { ok: false, error: "There's no tournament right now." }
+    if (!Number.isInteger(round) || round < 1 || round > totalRounds(Number(t.size)))
+      return { ok: false, error: "Pick a round." }
+    const { rows: er } = await c.query(
+      "SELECT id, song_path FROM arena_entrants WHERE tournament_id = $1 AND user_id = $2 LIMIT 1",
+      [t.id, session.user.id],
+    )
+    const e = er[0]
+    if (!e) return { ok: false, error: "You're not in this tournament." }
+
+    const { rows: mr } = await c.query("SELECT * FROM arena_matches WHERE tournament_id = $1", [t.id])
+    const matches: ArenaMatch[] = mr.map((r) => ({
+      id: Number(r.id),
+      round: Number(r.round),
+      slot: Number(r.slot),
+      aId: r.a_entrant_id == null ? null : Number(r.a_entrant_id),
+      bId: r.b_entrant_id == null ? null : Number(r.b_entrant_id),
+      winnerId: r.winner_entrant_id == null ? null : Number(r.winner_entrant_id),
+      status: r.status,
+      voteEndsAt: null,
+      suddenDeath: false,
+    }))
+    if (isSongRoundLocked(t.status, matches, Number(e.id), round))
+      return { ok: false, error: "That song is locked in now." }
+
+    if (round === 1) {
+      const path = newPath ?? (input.keepFile === true ? (e.song_path as string | null) : null)
+      await c.query("UPDATE arena_entrants SET song_title = $1, song_url = $2, song_path = $3 WHERE id = $4", [
+        songTitle,
+        songUrl,
+        path,
+        e.id,
+      ])
+    } else {
+      const { rows: old } = await c.query(
+        "SELECT song_path FROM arena_entrant_songs WHERE entrant_id = $1 AND round = $2",
+        [e.id, round],
+      )
+      const path = newPath ?? (input.keepFile === true ? ((old[0]?.song_path as string | null) ?? null) : null)
+      await c.query(
+        `INSERT INTO arena_entrant_songs (entrant_id, round, song_title, song_url, song_path, updated_at)
+         VALUES ($1, $2, $3, $4, $5, now())
+         ON CONFLICT (entrant_id, round) DO UPDATE
+           SET song_title = EXCLUDED.song_title, song_url = EXCLUDED.song_url,
+               song_path = EXCLUDED.song_path, updated_at = now()`,
+        [e.id, round, songTitle, songUrl, path],
+      )
+    }
+    refresh()
+    return { ok: true }
+  })
 }
 
 // Signed-in visitors get one vote per battle; voting again switches sides.
