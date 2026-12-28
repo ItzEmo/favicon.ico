@@ -52,20 +52,23 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
   return (
     <section
       aria-labelledby="release-countdown-title"
-      className={cn("mx-auto w-full", !compact && "max-w-4xl px-4 py-12 sm:px-6")}
+      className={cn(
+        "mx-auto w-full",
+        compact ? "max-w-72 sm:max-w-sm" : "max-w-4xl px-4 py-12 sm:px-6",
+      )}
     >
       <div
         className={cn(
           "flex flex-col items-center",
           compact
-            ? "gap-5 rounded-3xl border border-foreground/20 bg-background/40 p-5 backdrop-blur-md"
+            ? "w-full gap-3 rounded-2xl border border-foreground/20 bg-background/40 p-3 backdrop-blur-md sm:gap-5 sm:rounded-3xl sm:p-5"
             : "gap-6 rounded-3xl border border-border bg-card p-5 sm:flex-row sm:items-stretch sm:gap-8 sm:p-6",
         )}
       >
         <div
           className={cn(
             "relative aspect-square shrink-0 overflow-hidden rounded-2xl border border-border bg-background",
-            compact ? "w-44" : "w-full max-w-64 sm:w-56",
+            compact ? "w-32 rounded-xl sm:w-44 sm:rounded-2xl" : "w-full max-w-64 sm:w-56",
           )}
         >
           {cover ? (
@@ -79,7 +82,8 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
 
         <div
           className={cn(
-            "flex w-full flex-col items-center justify-center gap-5 text-center",
+            "flex w-full flex-col items-center justify-center text-center sm:gap-5",
+            compact ? "max-w-full gap-3" : "gap-4",
             !compact && "sm:items-start sm:text-left",
           )}
         >
@@ -91,7 +95,7 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
               id="release-countdown-title"
               className={cn(
                 "text-balance font-extrabold uppercase tracking-tight",
-                compact ? "text-2xl text-foreground" : "text-3xl text-card-foreground sm:text-4xl",
+                compact ? "text-xl text-foreground sm:text-2xl" : "text-3xl text-card-foreground sm:text-4xl",
               )}
             >
               {title}
@@ -106,9 +110,17 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compac
               {(parts ?? UNITS.map(({ label }) => ({ label, value: null as number | null }))).map(({ label, value }) => (
                 <div
                   key={label}
-                  className="flex flex-col items-center gap-1 rounded-xl border border-border bg-background/60 px-2 py-3"
+                  className={cn(
+                    "flex flex-col items-center gap-1 rounded-xl border border-border bg-background/60",
+                    compact ? "px-1 py-2 sm:px-2 sm:py-3" : "px-2 py-3",
+                  )}
                 >
-                  <span className="font-mono text-2xl font-bold tabular-nums text-foreground sm:text-3xl">
+                  <span
+                    className={cn(
+                      "font-mono font-bold tabular-nums text-foreground",
+                      compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl",
+                    )}
+                  >
                     {value === null ? "--" : String(value).padStart(2, "0")}
                   </span>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
