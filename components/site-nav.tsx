@@ -50,6 +50,7 @@ export function SiteNav({ isAdmin = false }: { isAdmin?: boolean }) {
               aria-hidden
               width={597}
               height={575}
+              loading="eager"
               className="logo-3d-layer logo-3d-back"
             />
             {LOGO_DEPTH_LAYERS.map((z, i) => (
@@ -60,6 +61,7 @@ export function SiteNav({ isAdmin = false }: { isAdmin?: boolean }) {
                 aria-hidden
                 width={597}
                 height={575}
+                loading="eager"
                 className={cn("logo-3d-layer", i === 2 && "text-sm")}
                 style={{ "--z": z } as CSSProperties}
               />

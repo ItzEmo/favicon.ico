@@ -26,6 +26,26 @@ const GLOSSY_STARS: GlossyStar[] = [
 
 const STAR_PATH = "M50 0 C54 36 64 46 100 50 C64 54 54 64 50 100 C46 64 36 54 0 50 C36 46 46 36 50 0Z"
 
+// Each arm is split along its ridge into two bevelled faces; a face's normal points toward its valley.
+const FACETS = [-90, 0, 90, 180].flatMap((tip) =>
+  [-1, 1].map((side) => {
+    const toPoint = (deg: number, r: number) => {
+      const rad = (deg * Math.PI) / 180
+      return `${(50 + Math.cos(rad) * r).toFixed(2)},${(50 + Math.sin(rad) * r).toFixed(2)}`
+    }
+    const normal = ((tip + side * 90) * Math.PI) / 180
+    return {
+      points: `50,50 ${toPoint(tip, 80)} ${toPoint(tip + side * 45, 80)}`,
+      nx: Math.cos(normal),
+      ny: Math.sin(normal),
+    }
+  }),
+)
+const RIDGES = [-90, 0, 90, 180].map((deg) => {
+  const rad = (deg * Math.PI) / 180
+  return { x: 50 + Math.cos(rad) * 47, y: 50 + Math.sin(rad) * 47 }
+})
+
 function makeStar(z = Math.random()): Star {
   return {
     x: (Math.random() * 2 - 1) * 1.4,
@@ -47,6 +67,7 @@ export function VoidBackground() {
   const shadowRefs = useRef<(HTMLDivElement | null)[]>([])
   const shadeRefs = useRef<(SVGLinearGradientElement | null)[]>([])
   const glossRefs = useRef<(SVGRadialGradientElement | null)[]>([])
+  const facetRefs = useRef<(SVGPolygonElement | null)[][]>([])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -118,6 +139,13 @@ export function VoidBackground() {
         const shadowScale = 0.96 - lift * 0.12
         shadow.style.transform = `translate3d(${px * 0.8 + castX}px, ${py * 0.8 + castY}px, 0) rotate(${star.rotate + sway}deg) scale(${shadowScale})`
         shadow.style.opacity = (0.7 - lift * 0.3).toFixed(3)
+
+        FACETS.forEach((facet, k) => {
+          const el = facetRefs.current[i]?.[k]
+          if (!el) return
+          const lit = Math.max(0, facet.nx * nx + facet.ny * ny)
+          el.style.opacity = (0.04 + lit * lit * 0.6 * (0.5 + intensity * 0.5)).toFixed(3)
+        })
 
         const angle = (Math.atan2(ny, nx) * 180) / Math.PI + 180
         shadeRefs.current[i]?.setAttribute("gradientTransform", `rotate(${angle.toFixed(1)} 0.5 0.5)`)
@@ -250,6 +278,8 @@ export function VoidBackground() {
       {GLOSSY_STARS.map((star, i) => {
         const shadeId = `${uid}-shade-${i}`
         const glossId = `${uid}-gloss-${i}`
+        const clipId = `${uid}-clip-${i}`
+        const ridgeId = `${uid}-ridge-${i}`
         return (
           <div
             key={star.className}
@@ -302,9 +332,42 @@ export function VoidBackground() {
                     <stop offset="0%" className="void-star__stop-gloss" />
                     <stop offset="100%" className="void-star__stop-clear" />
                   </radialGradient>
+                  <radialGradient id={ridgeId} cx="0.5" cy="0.5" r="0.5">
+                    <stop offset="0%" className="void-star__stop-gloss" />
+                    <stop offset="100%" className="void-star__stop-ridge-end" />
+                  </radialGradient>
+                  <clipPath id={clipId}>
+                    <path d={STAR_PATH} />
+                  </clipPath>
                 </defs>
-                <path d={STAR_PATH} fill={`url(#${shadeId})`} className="void-star__rim" />
+                <path d={STAR_PATH} fill={`url(#${shadeId})`} />
+                <g clipPath={`url(#${clipId})`}>
+                  {FACETS.map((facet, k) => (
+                    <polygon
+                      key={facet.points}
+                      ref={(el) => {
+                        facetRefs.current[i] ??= []
+                        facetRefs.current[i][k] = el
+                      }}
+                      points={facet.points}
+                      className="void-star__facet"
+                    />
+                  ))}
+                  {RIDGES.map((ridge) => (
+                    <line
+                      key={`${ridge.x}-${ridge.y}`}
+                      x1="50"
+                      y1="50"
+                      x2={ridge.x}
+                      y2={ridge.y}
+                      stroke={`url(#${ridgeId})`}
+                      className="void-star__ridge"
+                    />
+                  ))}
+                  <path d={STAR_PATH} className="void-star__inner-rim" />
+                </g>
                 <path d={STAR_PATH} fill={`url(#${glossId})`} className="void-star__gloss" />
+                <path d={STAR_PATH} className="void-star__rim" />
               </svg>
             </div>
           </div>

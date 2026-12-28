@@ -223,9 +223,10 @@
 }
 
 .void-bg {
-  --void-star-lit: oklch(0.86 0.12 300);
-  --void-star-mid: oklch(0.55 0.24 295);
-  --void-star-dark: oklch(0.24 0.14 290);
+    --void-star-lit: oklch(0.9 0.1 310);
+    --void-star-edge: oklch(0.72 0.26 315);
+    --void-star-mid: oklch(0.34 0.2 292);
+    --void-star-dark: oklch(0.16 0.1 288);
   --void-star-shadow: oklch(0.06 0.05 290);
   --void-glow: oklch(0.62 0.25 298);
 }
@@ -300,16 +301,37 @@
   filter:
     drop-shadow(0 0 calc(6px + var(--glow) * 14px) color-mix(in oklch, var(--void-glow) calc(var(--glow) * 70%), transparent));
 }
-.void-star__rim {
-  stroke: var(--void-star-lit);
-  stroke-opacity: 0.55;
-  stroke-width: 1.2;
-}
-.void-star__gloss {
-  mix-blend-mode: screen;
-}
-.void-star__stop-lit { stop-color: var(--void-star-lit); }
-.void-star__stop-mid { stop-color: var(--void-star-mid); }
+  .void-star__rim {
+    fill: none;
+    stroke: var(--void-star-edge);
+    stroke-opacity: 0.85;
+    stroke-width: 1.4;
+    stroke-linejoin: round;
+  }
+  .void-star__inner-rim {
+    fill: none;
+    stroke: var(--void-star-lit);
+    stroke-opacity: 0.55;
+    stroke-width: 3.5;
+    filter: blur(1.2px);
+  }
+  .void-star__facet {
+    fill: var(--void-star-edge);
+    mix-blend-mode: screen;
+    opacity: 0.2;
+  }
+  .void-star__ridge {
+    stroke-width: 1.1;
+    stroke-linecap: round;
+    opacity: 0.8;
+  }
+  .void-star__gloss {
+    mix-blend-mode: screen;
+    opacity: 0.45;
+  }
+  .void-star__stop-ridge-end { stop-color: var(--void-star-edge); stop-opacity: 0.15; }
+  .void-star__stop-lit { stop-color: var(--void-star-mid); }
+  .void-star__stop-mid { stop-color: var(--void-star-dark); }
 .void-star__stop-dark { stop-color: var(--void-star-dark); }
 .void-star__stop-gloss { stop-color: var(--void-star-lit); stop-opacity: 0.95; }
 .void-star__stop-clear { stop-color: var(--void-star-lit); stop-opacity: 0; }
