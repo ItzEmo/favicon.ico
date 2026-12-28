@@ -324,6 +324,54 @@ function champion(bus: Bus) {
 
 const SCENES: Record<ArenaCue, (bus: Bus) => void> = { intro, clash, winner, champion }
 
+// Buzzy square pulse with a slight upward bend, like an arena klaxon.
+function klaxon(bus: Bus, at: number, freq: number, dur = 0.26, level = 0.09) {
+  const { ac } = bus
+  const tone = ac.createBiquadFilter()
+  tone.type = "lowpass"
+  tone.frequency.value = 2600
+  tone.connect(sustain(ac, at, level, 0.01, dur - 0.08, 0.07)).connect(bus.out)
+  for (const detune of [-6, 6]) {
+    const osc = ac.createOscillator()
+    osc.type = "square"
+    osc.frequency.setValueAtTime(freq, at)
+    osc.frequency.linearRampToValueAtTime(freq * 1.05, at + dur)
+    osc.detune.value = detune
+    osc.connect(tone)
+    osc.start(at)
+    osc.stop(at + dur + 0.05)
+    bus.track(osc)
+  }
+}
+
+export const SUDDEN_DEATH_SFX_MS = 2600
+
+function suddenDeath(bus: Bus) {
+  const t = bus.t0
+  thump(bus, t, 1, 190, 0.7)
+  crack(bus, t, 0.7, 0.3)
+  // Four alternating tritone pulses over a heartbeat.
+  const pulse = 0.32
+  for (let i = 0; i < 4; i++) {
+    const at = t + 0.08 + i * pulse
+    klaxon(bus, at, i % 2 === 0 ? 440 : 622.25)
+    thump(bus, at, 0.4, 110, 0.25)
+  }
+  // Unresolved low chord hangs while the crowd votes.
+  const hang = t + 0.08 + 4 * pulse
+  brass(bus, hang, [N.A1, 77.78, N.A2], { level: 0.2, attack: 0.02, hold: 0.2, release: 1.1, open: 2000, close: 300 })
+  thump(bus, hang, 0.8, 150, 0.6)
+  ring(bus, hang, 0.6, 1)
+}
+
+/** Alarm sting for a tied battle going to sudden death. */
+export function playSuddenDeathSfx(volume = 0.8): () => void {
+  const bus = createBus(volume)
+  if (!bus) return SILENT
+  suddenDeath(bus)
+  return bus.stop
+}
+
 export function primeArenaAudio() {
   getContext()
 }

@@ -5,7 +5,7 @@ import useSWR from "swr"
 import { Swords, Timer, VolumeX, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatClock, roundName, votePercent, type ArenaCue, type ArenaState, type ArenaTally } from "@/lib/arena-types"
-import { useVoteCountdown } from "@/components/battle-vote"
+import { useSuddenDeathSting, useVoteCountdown } from "@/components/battle-vote"
 import { ArenaBracket } from "@/components/arena-bracket"
 import { CUE_DURATION, ChampionScene, ClashScene, IntroScene, WinnerScene } from "@/components/arena-scenes"
 import {
@@ -38,7 +38,7 @@ export function ArenaOverlay({
 }) {
   const { data } = useSWR<ArenaState>("/api/arena", fetcher, { refreshInterval: 1200 })
   const [playing, setPlaying] = useState<{ cue: ArenaCue; key: string; ms: number } | null>(null)
-  const [sounding, setSounding] = useState<ArenaCue | null>(null)
+  const [sounding, setSounding] = useState<string | null>(null)
   const audioState = useSyncExternalStore<ArenaAudioState>(subscribeArenaAudio, getArenaAudioState, () => "unsupported")
   const seenKey = useRef<string | null | undefined>(undefined)
 
@@ -71,7 +71,7 @@ export function ArenaOverlay({
     if (!sfxKey || !sfxCue) return
     const stop = playArenaSfx(sfxCue, volume)
     if (stop === SILENT) return
-    setSounding(sfxCue)
+    setSounding(CUE_LABEL[sfxCue])
     return () => {
       stop()
       setSounding(null)
@@ -90,6 +90,13 @@ export function ArenaOverlay({
       window.removeEventListener("keydown", unlock)
     }
   }, [volume])
+
+  const liveMatch = t?.liveMatchId ? data?.matches.find((m) => m.id === t.liveMatchId) : undefined
+  const stinging = useSuddenDeathSting(
+    liveMatch?.id,
+    liveMatch?.status === "live" && liveMatch.suddenDeath,
+    volume,
+  )
 
   if (!data || !t) return null
 
@@ -149,12 +156,14 @@ export function ArenaOverlay({
       {scene === "winner" ? <WinnerScene key={playing?.key} winner={winner} loser={loser} label={label} /> : null}
       {scene === "champion" ? <ChampionScene key={playing?.key} champion={champion} name={t.name} /> : null}
 
-      {indicator && volume > 0 ? <SoundIndicator cue={sounding} state={audioState} /> : null}
+      {indicator && volume > 0 ? (
+        <SoundIndicator label={sounding ?? (stinging ? "Sudden death" : null)} state={audioState} />
+      ) : null}
     </>
   )
 }
 
-function SoundIndicator({ cue, state }: { cue: ArenaCue | null; state: ArenaAudioState }) {
+function SoundIndicator({ label, state }: { label: string | null; state: ArenaAudioState }) {
   const blocked = state !== "running" && state !== "unsupported" && state !== "closed"
   return (
     <div role="status" aria-live="polite" className="fixed right-6 top-6">
@@ -167,7 +176,7 @@ function SoundIndicator({ cue, state }: { cue: ArenaCue | null; state: ArenaAudi
           <VolumeX className="size-4 text-destructive" aria-hidden="true" />
           Sound blocked · click to enable
         </button>
-      ) : cue ? (
+      ) : label ? (
         <div className="arena-sfx-pill flex items-center gap-2 rounded-full border-2 border-primary/50 bg-background/85 px-4 py-2 shadow-lg shadow-primary/30 backdrop-blur-md">
           <span className="flex h-4 items-end gap-0.5" aria-hidden="true">
             {[0, 0.18, 0.36, 0.09].map((delay) => (
@@ -180,7 +189,7 @@ function SoundIndicator({ cue, state }: { cue: ArenaCue | null; state: ArenaAudi
           </span>
           <span className="text-xs font-black uppercase tracking-[0.2em] text-foreground">
             <span className="sr-only">Playing sound: </span>
-            {CUE_LABEL[cue]}
+            {label}
           </span>
         </div>
       ) : null}

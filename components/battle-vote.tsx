@@ -7,6 +7,7 @@ import { Check, Timer, Vote, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatClock, votePercent, type ArenaEntrant, type ArenaSide, type ArenaTally } from "@/lib/arena-types"
 import { getMyBattleVote, voteInBattle } from "@/app/actions/arena"
+import { SILENT, SUDDEN_DEATH_SFX_MS, playSuddenDeathSfx, primeArenaAudio } from "@/lib/arena-sfx"
 
 // Seconds left on a battle's vote timer, corrected for clock drift against the
 // server. Fires onExpire once when it hits zero so the caller can refetch and
@@ -32,6 +33,36 @@ export function useVoteCountdown(endsAt: string | null | undefined, serverTime: 
   }, [endsAt, left, onExpire])
 
   return left
+}
+
+// Plays the sudden-death sting when a match flips into sudden death while
+// we're watching. A match that's already in sudden death on load stays quiet,
+// so reloading the page doesn't replay it. Returns true while the sting rings.
+export function useSuddenDeathSting(matchId: number | null | undefined, active: boolean, volume: number) {
+  const prev = useRef<{ id: number | null; active: boolean } | null>(null)
+  const stopRef = useRef<() => void>(SILENT)
+  const [ringAt, setRingAt] = useState<number | null>(null)
+  const id = matchId ?? null
+
+  useEffect(() => {
+    const before = prev.current
+    prev.current = { id, active }
+    if (!before || !active || before.active || before.id !== id || volume <= 0) return
+    const stop = playSuddenDeathSfx(volume)
+    if (stop === SILENT) return
+    stopRef.current = stop
+    setRingAt(Date.now())
+  }, [id, active, volume])
+
+  useEffect(() => {
+    if (ringAt === null) return
+    const timer = setTimeout(() => setRingAt(null), SUDDEN_DEATH_SFX_MS)
+    return () => clearTimeout(timer)
+  }, [ringAt])
+
+  useEffect(() => () => stopRef.current(), [])
+
+  return ringAt !== null
 }
 
 export function VoteSplit({ tally, className }: { tally: ArenaTally | null; className?: string }) {
@@ -70,8 +101,11 @@ export function BattleVote({
   const left = useVoteCountdown(endsAt, serverTime, onVoted)
   const closed = left !== null && left <= 0
   const tied = (tally?.a ?? 0) === (tally?.b ?? 0)
+  useSuddenDeathSting(matchId, suddenDeath, 0.6)
 
   function vote(side: ArenaSide) {
+    // Browsers only allow audio after a gesture; voting unlocks the sting.
+    primeArenaAudio()
     setError(null)
     startTransition(async () => {
       const res = await voteInBattle(matchId, side)
