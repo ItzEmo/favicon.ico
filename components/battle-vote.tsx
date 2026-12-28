@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import useSWR from "swr"
-import { Check, Timer, Vote } from "lucide-react"
+import { Check, Timer, Vote, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatClock, votePercent, type ArenaEntrant, type ArenaSide, type ArenaTally } from "@/lib/arena-types"
 import { getMyBattleVote, voteInBattle } from "@/app/actions/arena"
@@ -50,6 +50,7 @@ export function BattleVote({
   b,
   tally,
   endsAt,
+  suddenDeath,
   serverTime,
   onVoted,
 }: {
@@ -58,6 +59,7 @@ export function BattleVote({
   b: ArenaEntrant
   tally: ArenaTally | null
   endsAt: string | null
+  suddenDeath: boolean
   serverTime: string
   onVoted: () => void
 }) {
@@ -95,7 +97,12 @@ export function BattleVote({
           <span className="text-xs font-bold text-muted-foreground tabular-nums">
             {pct.total} {pct.total === 1 ? "vote" : "votes"} · chat types A or B
           </span>
-          {left !== null ? (
+          {suddenDeath ? (
+            <span className="flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs font-black uppercase tracking-wider text-primary-foreground">
+              <Zap className="size-3" aria-hidden="true" />
+              Sudden death
+            </span>
+          ) : left !== null ? (
             <span
               suppressHydrationWarning
               className={cn(
@@ -153,9 +160,13 @@ export function BattleVote({
             </Link>
           ) : null}
         </p>
+      ) : suddenDeath ? (
+        <p className="text-xs font-semibold text-foreground" aria-live="polite">
+          {"Tied at the buzzer. Sudden death: the next vote that breaks the tie wins."}
+        </p>
       ) : closed ? (
         <p className="text-xs font-semibold text-foreground" aria-live="polite">
-          {tied ? "Time's up and it's a tie. The host breaks it." : "Time's up. The vote leader advances."}
+          {tied ? "Tied at the buzzer. Sudden death is starting…" : "Time's up. The vote leader advances."}
         </p>
       ) : (
         <p className="text-xs text-muted-foreground">

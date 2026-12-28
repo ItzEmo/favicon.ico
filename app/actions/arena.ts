@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import type { PoolClient } from "pg"
 import { auth } from "@/lib/auth"
-import { getVoterSide, recordBattleVote, siteVoter } from "@/lib/arena-votes"
-import { decideMatch } from "@/lib/arena-decide"
+import { getVoterSide, siteVoter } from "@/lib/arena-votes"
+import { castBattleVote, decideMatch } from "@/lib/arena-decide"
 import { VOTE_TIMER_SECONDS } from "@/lib/arena-types"
 import { pool, sql } from "@/lib/db"
 import { requireAdmin } from "@/lib/admin-auth"
@@ -120,7 +120,9 @@ export async function voteInBattle(matchId: unknown, side: ArenaSide): Promise<A
   if (side !== "a" && side !== "b") return { ok: false, error: "Pick a side." }
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) return { ok: false, error: "Sign in to vote." }
-  return recordBattleVote(siteVoter(session.user.id), side, mid)
+  const res = await castBattleVote(siteVoter(session.user.id), side, mid)
+  if (res.ok) refresh()
+  return res
 }
 
 export async function getMyBattleVote(matchId: unknown): Promise<ArenaSide | null> {
@@ -385,10 +387,10 @@ export async function goLiveMatch(matchId: unknown): Promise<ArenaResult> {
     if (m.status === "done") return { ok: false, error: "That battle is over." }
     if (!m.a_entrant_id || !m.b_entrant_id) return { ok: false, error: "Both artists need to be decided first." }
     await c.query(
-      "UPDATE arena_matches SET status = 'pending', vote_ends_at = NULL WHERE tournament_id = $1 AND status = 'live'",
+      "UPDATE arena_matches SET status = 'pending', vote_ends_at = NULL, sudden_death = false WHERE tournament_id = $1 AND status = 'live'",
       [m.tournament_id],
     )
-    await c.query("UPDATE arena_matches SET status = 'live', vote_ends_at = NULL WHERE id = $1", [mid])
+    await c.query("UPDATE arena_matches SET status = 'live', vote_ends_at = NULL, sudden_death = false WHERE id = $1", [mid])
     await c.query(
       "UPDATE arena_tournaments SET live_match_id = $1, cue = 'clash', cue_at = now() WHERE id = $2",
       [mid, m.tournament_id],
@@ -425,7 +427,7 @@ export async function startVoteTimer(matchId: unknown, seconds: unknown): Promis
   const s = Number(seconds)
   if (!VOTE_TIMER_SECONDS.includes(s as (typeof VOTE_TIMER_SECONDS)[number])) return { ok: false, error: "Pick a timer length." }
   const rows = await sql`
-    UPDATE arena_matches m SET vote_ends_at = now() + make_interval(secs => ${s})
+    UPDATE arena_matches m SET vote_ends_at = now() + make_interval(secs => ${s}), sudden_death = false
     FROM arena_tournaments t
     WHERE m.id = ${mid} AND t.id = m.tournament_id AND t.live_match_id = m.id
       AND t.status = 'live' AND m.status = 'live'
@@ -437,7 +439,7 @@ export async function startVoteTimer(matchId: unknown, seconds: unknown): Promis
 
 export async function stopVoteTimer(matchId: unknown): Promise<ArenaResult> {
   await requireAdmin()
-  await sql`UPDATE arena_matches SET vote_ends_at = NULL WHERE id = ${validId(matchId)} AND status = 'live'`
+  await sql`UPDATE arena_matches SET vote_ends_at = NULL, sudden_death = false WHERE id = ${validId(matchId)} AND status = 'live'`
   refresh()
   return { ok: true }
 }
@@ -446,7 +448,9 @@ export async function stopVoteTimer(matchId: unknown): Promise<ArenaResult> {
 export async function castTestBattleVote(side: ArenaSide): Promise<ArenaResult> {
   await requireAdmin()
   if (side !== "a" && side !== "b") return { ok: false, error: "Invalid side." }
-  return recordBattleVote(`tester${Math.floor(Math.random() * 100000)}`, side)
+  const res = await castBattleVote(`tester${Math.floor(Math.random() * 100000)}`, side)
+  if (res.ok) refresh()
+  return res
 }
 
 export async function clearBattleVotes(matchId: unknown): Promise<ArenaResult> {
@@ -479,7 +483,7 @@ export async function undoWinner(matchId: unknown): Promise<ArenaResult> {
     }
     // Drop the old deadline, or the battle would instantly auto-advance again.
     await c.query(
-      "UPDATE arena_matches SET winner_entrant_id = NULL, status = 'live', vote_ends_at = NULL WHERE id = $1",
+      "UPDATE arena_matches SET winner_entrant_id = NULL, status = 'live', vote_ends_at = NULL, sudden_death = false WHERE id = $1",
       [mid],
     )
     await c.query(

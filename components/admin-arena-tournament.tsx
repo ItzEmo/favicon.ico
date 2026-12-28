@@ -491,6 +491,7 @@ function BracketControls({ state, run, pending }: { state: State; run: Run; pend
                             matchId={m.id}
                             tally={state.tally?.matchId === m.id ? state.tally : null}
                             endsAt={m.voteEndsAt}
+                            suddenDeath={m.suddenDeath}
                             serverTime={state.serverTime}
                             onExpire={() => run(async () => ({ ok: true }))}
                             run={run}
@@ -535,6 +536,7 @@ function LiveVotes({
   matchId,
   tally,
   endsAt,
+  suddenDeath,
   serverTime,
   onExpire,
   run,
@@ -542,6 +544,7 @@ function LiveVotes({
   matchId: number
   tally: ArenaTally | null
   endsAt: string | null
+  suddenDeath: boolean
   serverTime: string
   onExpire: () => void
   run: Run
@@ -556,10 +559,17 @@ function LiveVotes({
     <div className="flex flex-col gap-2 border-t border-border bg-muted/40 px-3 py-2">
       <div className="flex flex-wrap items-center gap-1">
         <Timer className="size-4 text-primary" aria-hidden="true" />
-        {left !== null ? (
+        {suddenDeath ? (
+          <>
+            <span className="px-1 text-sm font-black uppercase text-destructive">Sudden death · next vote wins</span>
+            <Button type="button" size="sm" variant="ghost" onClick={() => run(() => stopVoteTimer(matchId))}>
+              End sudden death
+            </Button>
+          </>
+        ) : left !== null ? (
           <>
             <span className={cn("px-1 text-sm font-black tabular-nums", left <= 10 ? "text-destructive" : "text-foreground")}>
-              {left <= 0 ? (leader ? "Time's up · advancing…" : "Time's up · tied, pick a winner") : `${formatClock(left)} left`}
+              {left <= 0 ? (leader ? "Time's up · advancing…" : "Tied · starting sudden death…") : `${formatClock(left)} left`}
             </span>
             <Button type="button" size="sm" variant="ghost" onClick={() => run(() => stopVoteTimer(matchId))}>
               Stop timer
@@ -589,7 +599,9 @@ function LiveVotes({
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-        When the timer ends, the vote leader advances automatically. Ties wait for you.
+
+        When the timer ends, the vote leader advances automatically. A tie goes to sudden death: the next vote that
+        breaks it wins. You can still pick a winner yourself at any time.
       </p>
       <div className="flex items-center justify-between text-xs font-bold tabular-nums">
         <span className="text-primary">{`A · ${a} (${pct.a}%)`}</span>

@@ -39,6 +39,8 @@ export interface ArenaMatch {
   status: "pending" | "live" | "done"
   // When set, voting closes at this time and the vote leader advances automatically.
   voteEndsAt: string | null
+  // The timer ran out on a tie: the next vote that breaks it wins.
+  suddenDeath: boolean
 }
 
 export const VOTE_TIMER_SECONDS = [30, 60, 90, 120, 180, 300] as const

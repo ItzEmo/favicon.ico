@@ -60,6 +60,7 @@ export function ArenaTournament({ initial }: { initial: ArenaState }) {
               b={liveB}
               tally={state.tally}
               endsAt={liveMatch.voteEndsAt}
+              suddenDeath={liveMatch.suddenDeath}
               serverTime={state.serverTime}
               onVoted={refetch}
             />

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
 import useSWR from "swr"
-import { Swords, Timer, VolumeX } from "lucide-react"
+import { Swords, Timer, VolumeX, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatClock, roundName, votePercent, type ArenaCue, type ArenaState, type ArenaTally } from "@/lib/arena-types"
 import { useVoteCountdown } from "@/components/battle-vote"
@@ -139,6 +139,7 @@ export function ArenaOverlay({
           name={t.name}
           tally={data.tally?.matchId === focus?.id ? data.tally : null}
           endsAt={focus?.status === "live" ? focus.voteEndsAt : null}
+          suddenDeath={focus?.status === "live" && focus.suddenDeath}
           serverTime={data.serverTime}
         />
       ) : null}
@@ -194,6 +195,7 @@ function MatchupBar({
   name,
   tally,
   endsAt,
+  suddenDeath,
   serverTime,
 }: {
   a?: { artistName: string; songTitle: string }
@@ -202,6 +204,7 @@ function MatchupBar({
   name: string
   tally: ArenaTally | null
   endsAt: string | null
+  suddenDeath: boolean
   serverTime: string
 }) {
   const pct = votePercent(tally)
@@ -245,7 +248,12 @@ function MatchupBar({
         <span className="whitespace-nowrap text-xs font-black uppercase tracking-[0.2em] text-foreground">
           Type A or B · <span className="tabular-nums">{pct.total}</span> {pct.total === 1 ? "vote" : "votes"}
         </span>
-        {left !== null ? (
+        {suddenDeath ? (
+          <span className="overlay-live flex items-center gap-1 whitespace-nowrap rounded-full bg-destructive px-3 py-0.5 text-lg font-black uppercase text-primary-foreground">
+            <Zap className="size-4" aria-hidden="true" />
+            Sudden death
+          </span>
+        ) : left !== null ? (
           <span
             className={cn(
               "flex items-center gap-1 rounded-full px-3 py-0.5 text-lg font-black tabular-nums",

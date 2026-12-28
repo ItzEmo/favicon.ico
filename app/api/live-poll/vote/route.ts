@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { isValidVoteKey, parseScore, recordLiveVote } from "@/lib/live-poll"
-import { chatVoter, parseSide, recordBattleVote } from "@/lib/arena-votes"
+import { chatVoter, parseSide } from "@/lib/arena-votes"
+import { castBattleVote } from "@/lib/arena-decide"
 
 export const dynamic = "force-dynamic"
 
@@ -52,7 +53,7 @@ async function handle(req: NextRequest) {
   // "A" / "B" goes to the Arena battle on stage; numbers go to the track poll.
   const side = parseSide(message)
   if (side) {
-    const result = await recordBattleVote(chatVoter(voter), side)
+    const result = await castBattleVote(chatVoter(voter), side)
     return NextResponse.json(result, { status: result.ok ? 200 : 409 })
   }
 

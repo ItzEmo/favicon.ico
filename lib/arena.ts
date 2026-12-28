@@ -39,6 +39,7 @@ function toMatch(r: Row): ArenaMatch {
     winnerId: r.winner_entrant_id == null ? null : Number(r.winner_entrant_id),
     status: r.status as ArenaMatch["status"],
     voteEndsAt: r.vote_ends_at ? new Date(r.vote_ends_at as string).toISOString() : null,
+    suddenDeath: r.sudden_death === true,
   }
 }
 
