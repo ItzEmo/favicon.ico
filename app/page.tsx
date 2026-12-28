@@ -7,15 +7,10 @@ import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { connection } from "next/server"
 import { formatStat, getHomeStats } from "@/lib/stats"
-import { getReleaseCountdown } from "@/lib/release-countdown"
-import { ReleaseCountdown } from "@/components/release-countdown"
 
 export default async function Page() {
   await connection()
-  const [{ tracksReviewed, arenaBattles, activeAccounts }, countdown] = await Promise.all([
-    getHomeStats(),
-    getReleaseCountdown(),
-  ])
+  const { tracksReviewed, arenaBattles, activeAccounts } = await getHomeStats()
 
   const STATS = [
     { value: formatStat(tracksReviewed), label: "Tracks Reviewed" },
@@ -29,16 +24,6 @@ export default async function Page() {
       <HomeHero />
 
       <Marquee />
-
-      {countdown.enabled && countdown.title && countdown.endsAt && (
-        <ReleaseCountdown
-          title={countdown.title}
-          endsAt={countdown.endsAt}
-          link={countdown.link}
-          linkLabel={countdown.linkLabel}
-          cover={countdown.cover}
-        />
-      )}
 
       {/* Stats */}
       <section

@@ -11,6 +11,8 @@ import { WelcomeStage } from '@/components/welcome-stage'
 import { WelcomePopup } from '@/components/welcome-popup'
 import { SOCIAL_LINK_KINDS, type ArtistLinks } from '@/lib/artist-links-types'
 import type { LatestRelease } from '@/lib/latest-release'
+import { ReleaseCountdown } from '@/components/release-countdown'
+import type { ReleaseCountdown as ReleaseCountdownData } from '@/lib/release-countdown'
 
 const UNLOCK_THRESHOLD = 0.85
 const FADE_MS = 1100
@@ -35,10 +37,12 @@ export function UnlockGate({
   links = {},
   release = null,
   backgroundUrl = "/images/unlock-rain-bg.webp",
+  countdown = null,
 }: {
   links?: ArtistLinks
   release?: LatestRelease | null
   backgroundUrl?: string
+  countdown?: ReleaseCountdownData | null
 }) {
   const pathname = usePathname()
   const [initialPath] = useState(pathname)
@@ -51,7 +55,15 @@ export function UnlockGate({
 
   return (
     <>
-      {gated && <UnlockGateScreen links={links} release={release} backgroundUrl={backgroundUrl} onUnlocked={handleUnlocked} />}
+      {gated && (
+        <UnlockGateScreen
+          links={links}
+          release={release}
+          backgroundUrl={backgroundUrl}
+          countdown={countdown}
+          onUnlocked={handleUnlocked}
+        />
+      )}
       {showWelcome && <WelcomePopup onClose={closeWelcome} />}
     </>
   )
@@ -61,11 +73,13 @@ function UnlockGateScreen({
   links,
   release,
   backgroundUrl,
+  countdown,
   onUnlocked,
 }: {
   links: ArtistLinks
   release: LatestRelease | null
   backgroundUrl: string
+  countdown: ReleaseCountdownData | null
   onUnlocked: () => void
 }) {
   const [phase, setPhase] = useState<Phase>('locked')
@@ -282,6 +296,17 @@ function UnlockGateScreen({
           </header>
 
           <WelcomeStage className="h-72 w-full xl:absolute xl:right-[3vw] xl:bottom-0 xl:h-[86vh] xl:w-[30vw] xl:max-w-[560px]" />
+
+          {countdown?.title && countdown.endsAt && (
+            <ReleaseCountdown
+              compact
+              title={countdown.title}
+              endsAt={countdown.endsAt}
+              link={countdown.link}
+              linkLabel={countdown.linkLabel}
+              cover={countdown.cover}
+            />
+          )}
 
           <UnlockSubmitCta onEnter={() => setPhase('gone')} />
 

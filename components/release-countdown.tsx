@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { ArrowUpRight, Disc3 } from "lucide-react"
+import { cn } from "@/lib/utils"
 
 type Props = {
   title: string
@@ -9,6 +10,7 @@ type Props = {
   link: string | null
   linkLabel: string
   cover: string | null
+  compact?: boolean
 }
 
 const UNITS = [
@@ -27,7 +29,7 @@ function split(remaining: number) {
   })
 }
 
-export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover }: Props) {
+export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover, compact = false }: Props) {
   const target = new Date(endsAt).getTime()
   const [now, setNow] = useState<number | null>(null)
 
@@ -47,10 +49,22 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover }: Prop
   return (
     <section
       aria-labelledby="release-countdown-title"
-      className="mx-auto w-full max-w-4xl px-4 py-12 sm:px-6"
+      className={cn("mx-auto w-full", !compact && "max-w-4xl px-4 py-12 sm:px-6")}
     >
-      <div className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-5 sm:flex-row sm:items-stretch sm:gap-8 sm:p-6">
-        <div className="relative aspect-square w-full max-w-64 shrink-0 overflow-hidden rounded-2xl border border-border bg-background sm:w-56">
+      <div
+        className={cn(
+          "flex flex-col items-center",
+          compact
+            ? "gap-5 rounded-3xl border border-foreground/20 bg-background/40 p-5 backdrop-blur-md"
+            : "gap-6 rounded-3xl border border-border bg-card p-5 sm:flex-row sm:items-stretch sm:gap-8 sm:p-6",
+        )}
+      >
+        <div
+          className={cn(
+            "relative aspect-square shrink-0 overflow-hidden rounded-2xl border border-border bg-background",
+            compact ? "w-44" : "w-full max-w-64 sm:w-56",
+          )}
+        >
           {cover ? (
             <img src={cover} alt={`Cover art for ${title}`} className="size-full object-cover" />
           ) : (
@@ -60,14 +74,22 @@ export function ReleaseCountdown({ title, endsAt, link, linkLabel, cover }: Prop
           )}
         </div>
 
-        <div className="flex w-full flex-col items-center justify-center gap-5 text-center sm:items-start sm:text-left">
+        <div
+          className={cn(
+            "flex w-full flex-col items-center justify-center gap-5 text-center",
+            !compact && "sm:items-start sm:text-left",
+          )}
+        >
           <div className="flex flex-col gap-1.5">
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
               {released ? "Out now" : "New release"}
             </p>
             <h2
               id="release-countdown-title"
-              className="text-balance text-3xl font-extrabold uppercase tracking-tight text-card-foreground sm:text-4xl"
+              className={cn(
+                "text-balance font-extrabold uppercase tracking-tight",
+                compact ? "text-2xl text-foreground" : "text-3xl text-card-foreground sm:text-4xl",
+              )}
             >
               {title}
             </h2>
