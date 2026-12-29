@@ -92,9 +92,12 @@ export function WelcomePopup({ onClose }: { onClose: () => void }) {
           </span>
         </h2>
 
-        <ul className="flex w-full flex-col gap-1.5 text-left text-sm leading-snug">
+        <ul
+          aria-label="Quick links"
+          className="flex max-h-48 w-full snap-y snap-mandatory scroll-py-3 flex-col gap-1.5 overflow-y-auto overscroll-contain py-3 pr-1 text-left text-sm leading-snug [mask-image:linear-gradient(to_bottom,transparent,black_12px,black_calc(100%-24px),transparent)] [scrollbar-color:var(--color-primary)_transparent] [scrollbar-width:thin]"
+        >
           {WELCOME_LINKS.map(({ href, icon: Icon, label, description, isNew }, index) => (
-            <li key={href}>
+            <li key={href} className="shrink-0 snap-start">
               <Link
                 ref={index === 0 ? primaryRef : undefined}
                 href={href}
