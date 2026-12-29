@@ -36,6 +36,8 @@ const WELCOME_LINKS: WelcomeLink[] = [
   { href: '/sign-up', icon: UserPlus, label: 'Sign up', description: 'for a free account' },
 ]
 
+const START_INDEX = 1
+
 const NEW_BADGE_DURATION_MS = 14 * 24 * 60 * 60 * 1000
 const NEW_BADGES_ADDED_AT = Date.parse('2026-12-29T00:00:00Z')
 const NEW_BADGES_EXPIRE_AT = NEW_BADGES_ADDED_AT + NEW_BADGE_DURATION_MS
@@ -62,10 +64,14 @@ export function WelcomePopup({ onClose }: { onClose: () => void }) {
         const rect = item.getBoundingClientRect()
         const distance = Math.max(-1.6, Math.min(1.6, (rect.top + rect.height / 2 - center) / half))
         const depth = Math.abs(distance)
+        const lift = Math.max(0, 1 - depth / 0.45)
         item.style.opacity = String(Math.max(0.15, 1 - depth * 0.6))
+        item.style.zIndex = String(lift > 0 ? 10 + Math.round(lift * 10) : 1)
         item.style.transform = reduceMotion
-          ? ''
-          : `perspective(420px) rotateX(${-distance * 55}deg) translateZ(${-depth * 18}px) scale(${1 - depth * 0.08})`
+          ? lift > 0.5
+            ? 'scale(1.04)'
+            : ''
+          : `perspective(420px) rotateX(${-distance * 55}deg) translateZ(${lift * 26 - depth * 18}px) scale(${1 - depth * 0.08 + lift * 0.06})`
         item.dataset.active = depth < 0.3 ? 'true' : 'false'
       }
     }
@@ -74,6 +80,10 @@ export function WelcomePopup({ onClose }: { onClose: () => void }) {
       if (!frame) frame = requestAnimationFrame(update)
     }
 
+    const startItem = wheel.children[START_INDEX] as HTMLElement | undefined
+    if (startItem) {
+      wheel.scrollTop = startItem.offsetTop - (wheel.clientHeight - startItem.offsetHeight) / 2
+    }
     update()
     wheel.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onScroll)
@@ -133,19 +143,19 @@ export function WelcomePopup({ onClose }: { onClose: () => void }) {
         <ul
           ref={wheelRef}
           aria-label="Quick links, scroll for more"
-          className="flex h-48 w-full snap-y snap-mandatory flex-col gap-1.5 overflow-y-auto overscroll-contain py-18 text-left text-sm leading-snug [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="relative flex h-48 w-full snap-y snap-mandatory flex-col gap-1.5 overflow-y-auto overscroll-contain px-3 py-18 text-left text-sm leading-snug [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {WELCOME_LINKS.map(({ href, icon: Icon, label, description, isNew }, index) => (
             <li
               key={href}
-              data-active={index === 0 ? 'true' : 'false'}
-              className="group shrink-0 snap-center will-change-transform"
+              data-active={index === START_INDEX ? 'true' : 'false'}
+              className="group relative shrink-0 snap-center will-change-transform"
             >
               <Link
-                ref={index === 0 ? primaryRef : undefined}
+                ref={index === START_INDEX ? primaryRef : undefined}
                 href={href}
                 onClick={onClose}
-                className="flex items-center gap-3 rounded-2xl border border-transparent bg-muted/60 px-3 py-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-data-[active=true]:border-primary/50 group-data-[active=true]:bg-primary/15 group-data-[active=true]:shadow-lg group-data-[active=true]:shadow-primary/20"
+                className="flex items-center gap-3 rounded-2xl border border-transparent bg-muted/60 px-3 py-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-data-[active=true]:border-primary/50 group-data-[active=true]:bg-card group-data-[active=true]:shadow-xl group-data-[active=true]:shadow-primary/30"
               >
                 <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
