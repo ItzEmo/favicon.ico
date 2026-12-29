@@ -54,13 +54,37 @@ export function WelcomePopup({ onClose }: { onClose: () => void }) {
     if (!wheel) return
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let frame = 0
+    let activeIndex = START_INDEX
+    let audio: AudioContext | null = null
+
+    const playClick = () => {
+      try {
+        audio ??= new AudioContext()
+        if (audio.state === 'suspended') void audio.resume()
+        const now = audio.currentTime
+        const osc = audio.createOscillator()
+        const gain = audio.createGain()
+        osc.type = 'square'
+        osc.frequency.setValueAtTime(1800, now)
+        osc.frequency.exponentialRampToValueAtTime(600, now + 0.03)
+        gain.gain.setValueAtTime(0.06, now)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04)
+        osc.connect(gain).connect(audio.destination)
+        osc.start(now)
+        osc.stop(now + 0.05)
+      } catch {
+        // Audio can be unavailable (autoplay policy, old browsers); the wheel still works silently.
+      }
+    }
 
     const update = () => {
       frame = 0
       const box = wheel.getBoundingClientRect()
       const center = box.top + box.height / 2
       const half = box.height / 2
-      for (const item of Array.from(wheel.children) as HTMLElement[]) {
+      let closestIndex = activeIndex
+      let closestDistance = Infinity
+      for (const [index, item] of (Array.from(wheel.children) as HTMLElement[]).entries()) {
         const rect = item.getBoundingClientRect()
         const distance = Math.max(-1.6, Math.min(1.6, (rect.top + rect.height / 2 - center) / half))
         const depth = Math.abs(distance)
@@ -73,11 +97,23 @@ export function WelcomePopup({ onClose }: { onClose: () => void }) {
             : ''
           : `perspective(420px) rotateX(${-distance * 55}deg) translateZ(${lift * 26 - depth * 18}px) scale(${1 - depth * 0.08 + lift * 0.06})`
         item.dataset.active = depth < 0.3 ? 'true' : 'false'
+        if (depth < closestDistance) {
+          closestDistance = depth
+          closestIndex = index
+        }
       }
+      return closestIndex
     }
 
     const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update)
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        const next = update()
+        if (next !== activeIndex) {
+          activeIndex = next
+          playClick()
+        }
+      })
     }
 
     const startItem = wheel.children[START_INDEX] as HTMLElement | undefined
@@ -89,6 +125,7 @@ export function WelcomePopup({ onClose }: { onClose: () => void }) {
     window.addEventListener('resize', onScroll)
     return () => {
       cancelAnimationFrame(frame)
+      void audio?.close()
       wheel.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
     }
@@ -143,13 +180,13 @@ export function WelcomePopup({ onClose }: { onClose: () => void }) {
         <ul
           ref={wheelRef}
           aria-label="Quick links, scroll for more"
-          className="relative flex h-48 w-full snap-y snap-mandatory flex-col gap-1.5 overflow-y-auto overscroll-contain px-3 py-18 text-left text-sm leading-snug [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="relative z-10 -mx-10 flex h-48 w-[calc(100%+5rem)] snap-y snap-mandatory flex-col gap-1.5 overflow-y-auto overscroll-contain px-13 py-18 text-left text-sm leading-snug [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {WELCOME_LINKS.map(({ href, icon: Icon, label, description, isNew }, index) => (
             <li
               key={href}
               data-active={index === START_INDEX ? 'true' : 'false'}
-              className="group relative shrink-0 snap-center will-change-transform"
+              className="group relative shrink-0 snap-center snap-always will-change-transform"
             >
               <Link
                 ref={index === START_INDEX ? primaryRef : undefined}
