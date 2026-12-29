@@ -36,7 +36,12 @@ const WELCOME_LINKS: WelcomeLink[] = [
   { href: '/sign-up', icon: UserPlus, label: 'Sign up', description: 'for a free account' },
 ]
 
+const NEW_BADGE_DURATION_MS = 14 * 24 * 60 * 60 * 1000
+const NEW_BADGES_ADDED_AT = Date.parse('2026-12-29T00:00:00Z')
+const NEW_BADGES_EXPIRE_AT = NEW_BADGES_ADDED_AT + NEW_BADGE_DURATION_MS
+
 export function WelcomePopup({ onClose }: { onClose: () => void }) {
+  const [showNewBadges] = useState(() => Date.now() < NEW_BADGES_EXPIRE_AT)
   const [mascotReady, setMascotReady] = useState(false)
   const handleReady = useCallback(() => setMascotReady(true), [])
   const primaryRef = useRef<HTMLAnchorElement>(null)
@@ -101,7 +106,7 @@ export function WelcomePopup({ onClose }: { onClose: () => void }) {
                   <span className="font-semibold">{label}</span>
                   <span className="text-muted-foreground"> {description}</span>
                 </span>
-                {isNew && (
+                  {isNew && showNewBadges && (
                   <span className="shrink-0 rounded-full bg-primary/20 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-wider text-primary">
                     New
                   </span>
