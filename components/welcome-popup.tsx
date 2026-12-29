@@ -3,12 +3,45 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { Gauge, Music2, UserPlus, X } from 'lucide-react'
+import {
+  CalendarDays,
+  Compass,
+  Gauge,
+  ListMusic,
+  Music2,
+  SlidersHorizontal,
+  UserPlus,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const WelcomeCharacter = dynamic(() => import('@/components/welcome-character'), { ssr: false })
 
+type WelcomeLink = {
+  href: string
+  icon: LucideIcon
+  label: string
+  description: string
+  isNew?: boolean
+}
+
+const WELCOME_LINKS: WelcomeLink[] = [
+  { href: '/submit', icon: Music2, label: 'Submit', description: 'to send in your music' },
+  { href: '/tools/loudness-check', icon: Gauge, label: 'Mastering Check', description: 'to test your master' },
+  { href: '/tutorial', icon: Compass, label: 'Tour', description: 'to see how it all works', isNew: true },
+  { href: '/queue', icon: ListMusic, label: 'Queue', description: "to see what's up next", isNew: true },
+  { href: '/schedule', icon: CalendarDays, label: 'Schedule', description: 'to catch the next stream', isNew: true },
+  { href: '/mix-master', icon: SlidersHorizontal, label: 'Mix & Master', description: 'to get your track pro-ready', isNew: true },
+  { href: '/sign-up', icon: UserPlus, label: 'Sign up', description: 'for a free account' },
+]
+
+const NEW_BADGE_DURATION_MS = 14 * 24 * 60 * 60 * 1000
+const NEW_BADGES_ADDED_AT = Date.parse('2026-12-29T00:00:00Z')
+const NEW_BADGES_EXPIRE_AT = NEW_BADGES_ADDED_AT + NEW_BADGE_DURATION_MS
+
 export function WelcomePopup({ onClose }: { onClose: () => void }) {
+  const [showNewBadges] = useState(() => Date.now() < NEW_BADGES_EXPIRE_AT)
   const [mascotReady, setMascotReady] = useState(false)
   const handleReady = useCallback(() => setMascotReady(true), [])
   const primaryRef = useRef<HTMLAnchorElement>(null)
@@ -59,47 +92,28 @@ export function WelcomePopup({ onClose }: { onClose: () => void }) {
           </span>
         </h2>
 
-        <ul className="flex w-full flex-col gap-2 text-left text-sm leading-relaxed">
-          <li>
-            <Link
-              ref={primaryRef}
-              href="/submit"
-              onClick={onClose}
-              className="flex items-center gap-3 rounded-2xl bg-muted/60 px-3 py-2.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <Music2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span>
-                <span className="font-semibold">Submit</span>
-                <span className="text-muted-foreground"> to send in your music</span>
-              </span>
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/tools/loudness-check"
-              onClick={onClose}
-              className="flex items-center gap-3 rounded-2xl bg-muted/60 px-3 py-2.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <Gauge className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span>
-                <span className="font-semibold">Mastering Check</span>
-                <span className="text-muted-foreground"> to test your master</span>
-              </span>
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/sign-up"
-              onClick={onClose}
-              className="flex items-center gap-3 rounded-2xl bg-muted/60 px-3 py-2.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <UserPlus className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span>
-                <span className="font-semibold">Sign up</span>
-                <span className="text-muted-foreground"> for a free account</span>
-              </span>
-            </Link>
-          </li>
+        <ul className="flex w-full flex-col gap-1.5 text-left text-sm leading-snug">
+          {WELCOME_LINKS.map(({ href, icon: Icon, label, description, isNew }, index) => (
+            <li key={href}>
+              <Link
+                ref={index === 0 ? primaryRef : undefined}
+                href={href}
+                onClick={onClose}
+                className="flex items-center gap-3 rounded-2xl bg-muted/60 px-3 py-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold">{label}</span>
+                  <span className="text-muted-foreground"> {description}</span>
+                </span>
+                  {isNew && showNewBadges && (
+                  <span className="shrink-0 rounded-full bg-primary/20 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-wider text-primary">
+                    New
+                  </span>
+                )}
+              </Link>
+            </li>
+          ))}
         </ul>
 
         <div
