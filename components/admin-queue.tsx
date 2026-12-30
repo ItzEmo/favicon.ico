@@ -31,6 +31,7 @@ import {
   Rocket,
   Zap,
   ChevronsUp,
+  ArrowLeftRight,
   PlayCircle,
   LogOut,
   Play,
@@ -58,6 +59,7 @@ import {
   playTrack,
   finishAndPlayNext,
   removeTrackTag,
+  setTrackLine,
 } from "@/app/actions/admin"
 
 export const LINE_BADGE: Record<LineId, { label: string; className: string; icon: typeof Zap | null }> = {
@@ -294,6 +296,20 @@ export function AdminQueue({ archivedTrackIds = [] }: { archivedTrackIds?: strin
       await mutate()
     } catch (err) {
       console.log("[v0] remove tag error:", (err as Error).message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleSwitchLine(track: QueueItem) {
+    if (track.line !== "skip" && track.line !== "boost") return
+    const next = track.line === "skip" ? "boost" : "skip"
+    setBusyId(track.trackId)
+    try {
+      await setTrackLine(track.trackId, next)
+      await mutate()
+    } catch (err) {
+      console.log("[v0] switch line error:", (err as Error).message)
     } finally {
       setBusyId(null)
     }
@@ -563,6 +579,18 @@ export function AdminQueue({ archivedTrackIds = [] }: { archivedTrackIds?: strin
                         />
                       ) : null}
                     </span>
+                    {track.line === "skip" || track.line === "boost" ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchLine(track)}
+                        disabled={busy}
+                        aria-label={`Switch ${track.title} to ${track.line === "skip" ? "Boost" : "Skip"}`}
+                        className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-40"
+                      >
+                        <ArrowLeftRight className="size-3" aria-hidden="true" />
+                        {track.line === "skip" ? "Boost" : "Skip"}
+                      </button>
+                    ) : null}
                     {track.boosted ? (
                       <span className="inline-flex items-center gap-1 rounded bg-accent/20 px-1.5 py-0.5 font-bold uppercase tracking-wide text-accent-foreground">
                         <ChevronsUp className="size-3" aria-hidden="true" />

@@ -161,6 +161,20 @@ export async function removeTrackTag(trackId: string, tag: "line" | "boost"): Pr
   revalidatePath("/queue")
 }
 
+// Swap a track between the Skip and Boost lines. Skip+ is never set or
+// changed here; the track keeps its entry time within the new line.
+export async function setTrackLine(trackId: string, line: "skip" | "boost"): Promise<void> {
+  await requireAdmin()
+  const id = String(trackId ?? "").slice(0, 200)
+  if (!id || (line !== "skip" && line !== "boost")) return
+  await sql`
+    UPDATE submissions SET line = ${line}
+    WHERE track_id = ${id} AND status IN ('active', 'playing') AND line IN ('skip', 'boost')
+  `
+  revalidatePath("/admin")
+  revalidatePath("/queue")
+}
+
 // Put a queued track on air. Whatever was playing goes back into the queue
 // at its original position (its line/boost/entry keys are untouched).
 export async function playTrack(trackId: string): Promise<void> {
