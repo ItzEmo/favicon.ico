@@ -133,6 +133,34 @@ export async function requeueTrack(trackId: string): Promise<void> {
   revalidatePath("/queue")
 }
 
+// Strip a track's Skip/Skip+/Boost line (back to Free at its original
+// submission spot) or just its Boosted tag. Any Free Skip win on it is voided.
+export async function removeTrackTag(trackId: string, tag: "line" | "boost"): Promise<void> {
+  await requireAdmin()
+  const id = String(trackId ?? "").slice(0, 200)
+  if (!id) return
+  if (tag === "line") {
+    await sql`
+      UPDATE submissions
+      SET line = 'free', entered_at = created_at, boost_cents = 0, boosted = FALSE, boosted_at = NULL
+      WHERE track_id = ${id} AND status IN ('active', 'playing') AND line <> 'free'
+    `
+    await sql`UPDATE skip_spins SET cleared = TRUE, revoked = TRUE WHERE track_id = ${id} AND NOT cleared`
+  } else if (tag === "boost") {
+    await sql`
+      UPDATE submissions
+      SET boost_cents = 0, boosted = FALSE, boosted_at = NULL,
+          line = CASE WHEN line = 'boost' THEN 'free' ELSE line END,
+          entered_at = CASE WHEN line = 'boost' THEN created_at ELSE entered_at END
+      WHERE track_id = ${id} AND status IN ('active', 'playing')
+    `
+  } else {
+    return
+  }
+  revalidatePath("/admin")
+  revalidatePath("/queue")
+}
+
 // Put a queued track on air. Whatever was playing goes back into the queue
 // at its original position (its line/boost/entry keys are untouched).
 export async function playTrack(trackId: string): Promise<void> {

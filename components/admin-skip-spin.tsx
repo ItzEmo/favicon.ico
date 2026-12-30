@@ -2,10 +2,10 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { Check, Copy, Dices, ExternalLink, RotateCcw, Trophy } from "lucide-react"
+import { Check, Copy, Dices, ExternalLink, RotateCcw, Trophy, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { JackpotReel, type JackpotSpin } from "@/components/jackpot-reel"
-import { resetFreeSkipWinners, spinFreeSkip } from "@/app/actions/skip-spin"
+import { resetFreeSkipWinners, revokeFreeSkip, spinFreeSkip } from "@/app/actions/skip-spin"
 import { cn } from "@/lib/utils"
 
 type Entrant = { key: string; name: string; title: string }
@@ -47,6 +47,14 @@ export function AdminSkipSpin({
     if (!window.confirm("Clear all Free Skip winners so everyone can win again?")) return
     startTransition(async () => {
       await resetFreeSkipWinners()
+      router.refresh()
+    })
+  }
+
+  function handleRevoke(w: Winner) {
+    if (!window.confirm(`${w.winner} wasn't here? Send "${w.title}" back to its old spot in the Free line?`)) return
+    startTransition(async () => {
+      await revokeFreeSkip(w.id)
       router.refresh()
     })
   }
@@ -145,9 +153,22 @@ export function AdminSkipSpin({
                   <span className="truncate text-sm font-semibold text-foreground">{w.winner}</span>
                   <span className="truncate text-xs text-muted-foreground">{w.title}</span>
                 </div>
-                <time dateTime={w.createdAt} className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {new Date(w.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                </time>
+                <div className="flex shrink-0 items-center gap-3">
+                  <time dateTime={w.createdAt} className="text-xs text-muted-foreground tabular-nums">
+                    {new Date(w.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                  </time>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleRevoke(w)}
+                    disabled={busy}
+                    aria-label={`Put ${w.winner} back in their old Free spot`}
+                  >
+                    <Undo2 aria-hidden="true" />
+                    Put back
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>

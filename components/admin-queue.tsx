@@ -57,6 +57,7 @@ import {
   adminLogout,
   playTrack,
   finishAndPlayNext,
+  removeTrackTag,
 } from "@/app/actions/admin"
 
 export const LINE_BADGE: Record<LineId, { label: string; className: string; icon: typeof Zap | null }> = {
@@ -92,6 +93,21 @@ export function VaultButton({
     >
       {archived ? <Check className="size-4" aria-hidden="true" /> : <Archive className="size-4" aria-hidden="true" />}
       <span className="hidden sm:inline">Vault</span>
+    </button>
+  )
+}
+
+function TagRemoveButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className="-mr-0.5 ml-0.5 flex size-4 items-center justify-center rounded-sm opacity-70 transition hover:bg-destructive hover:text-destructive-foreground hover:opacity-100 disabled:opacity-30"
+    >
+      <X className="size-3" aria-hidden="true" />
     </button>
   )
 }
@@ -264,6 +280,20 @@ export function AdminQueue({ archivedTrackIds = [] }: { archivedTrackIds?: strin
     } catch (err) {
       console.log("[v0] bulk remove error:", (err as Error).message)
       window.alert("Couldn't remove the selected tracks. Please try again.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleRemoveTag(track: QueueItem, tag: "line" | "boost") {
+    const what = tag === "line" ? `the ${LINE_BADGE[track.line].label} tag` : "the Boosted tag"
+    if (!window.confirm(`Take ${what} off "${track.title}"? It goes back to its normal spot in the Free line.`)) return
+    setBusyId(track.trackId)
+    try {
+      await removeTrackTag(track.trackId, tag)
+      await mutate()
+    } catch (err) {
+      console.log("[v0] remove tag error:", (err as Error).message)
     } finally {
       setBusyId(null)
     }
@@ -525,11 +555,23 @@ export function AdminQueue({ archivedTrackIds = [] }: { archivedTrackIds?: strin
                     >
                       {BadgeIcon ? <BadgeIcon className="size-3" aria-hidden="true" /> : null}
                       {badge.label}
+                      {track.line !== "free" ? (
+                        <TagRemoveButton
+                          label={`Remove ${badge.label} tag from ${track.title}`}
+                          disabled={busy}
+                          onClick={() => handleRemoveTag(track, "line")}
+                        />
+                      ) : null}
                     </span>
                     {track.boosted ? (
                       <span className="inline-flex items-center gap-1 rounded bg-accent/20 px-1.5 py-0.5 font-bold uppercase tracking-wide text-accent-foreground">
                         <ChevronsUp className="size-3" aria-hidden="true" />
                         Boosted
+                        <TagRemoveButton
+                          label={`Remove Boosted tag from ${track.title}`}
+                          disabled={busy}
+                          onClick={() => handleRemoveTag(track, "boost")}
+                        />
                       </span>
                     ) : null}
                     {track.audioPathname ? (

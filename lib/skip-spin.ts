@@ -88,17 +88,28 @@ export async function spinForFreeSkip(): Promise<SkipSpin | null> {
     const [, result] = await sql.transaction([
       sql`SELECT pg_advisory_xact_lock(${SPIN_LOCK})`,
       sql`
-        WITH moved AS (
-          UPDATE submissions
-          SET line = 'skip', entered_at = now(), boost_cents = 0, boosted = FALSE, boosted_at = NULL
+        WITH old AS (
+          SELECT track_id, entered_at, boost_cents, boosted, boosted_at
+          FROM submissions
           WHERE track_id = ${winner.trackId} AND status = 'active' AND line = 'free'
+          FOR UPDATE
+        ),
+        moved AS (
+          UPDATE submissions s
+          SET line = 'skip', entered_at = now(), boost_cents = 0, boosted = FALSE, boosted_at = NULL
+          FROM old
+          WHERE s.track_id = old.track_id
             AND NOT EXISTS (
               SELECT 1 FROM skip_spins WHERE winner_key = ${winner.key} AND NOT cleared
             )
-          RETURNING track_id, title, submitted_by, user_id
+          RETURNING s.track_id, s.title, s.submitted_by, s.user_id,
+            old.entered_at AS prev_entered_at, old.boost_cents AS prev_boost_cents,
+            old.boosted AS prev_boosted, old.boosted_at AS prev_boosted_at
         )
-        INSERT INTO skip_spins (winner_key, track_id, title, submitted_by, user_id, candidates)
-        SELECT ${winner.key}, track_id, title, submitted_by, user_id, ${JSON.stringify(candidates)}::jsonb
+        INSERT INTO skip_spins (winner_key, track_id, title, submitted_by, user_id, candidates,
+          prev_entered_at, prev_boost_cents, prev_boosted, prev_boosted_at)
+        SELECT ${winner.key}, track_id, title, submitted_by, user_id, ${JSON.stringify(candidates)}::jsonb,
+          prev_entered_at, prev_boost_cents, prev_boosted, prev_boosted_at
         FROM moved
         RETURNING *
       `,
@@ -108,6 +119,32 @@ export async function spinForFreeSkip(): Promise<SkipSpin | null> {
     // The pick changed under us (played, upgraded, or already won) — draw again.
   }
   return null
+}
+
+// The winner wasn't there to claim it: send their track back to its old Free
+// spot and void the win so they can be drawn again later. Spins recorded
+// before the old spot was saved fall back to the track's submission time.
+export async function revokeSpin(spinId: number): Promise<boolean> {
+  const rows = (await sql`
+    WITH spin AS (
+      UPDATE skip_spins SET cleared = TRUE, revoked = TRUE
+      WHERE id = ${spinId} AND NOT cleared
+      RETURNING track_id, prev_entered_at, prev_boost_cents, prev_boosted, prev_boosted_at
+    ),
+    restored AS (
+      UPDATE submissions s
+      SET line = 'free',
+          entered_at = COALESCE(spin.prev_entered_at, s.created_at),
+          boost_cents = COALESCE(spin.prev_boost_cents, 0),
+          boosted = COALESCE(spin.prev_boosted, FALSE),
+          boosted_at = spin.prev_boosted_at
+      FROM spin
+      WHERE s.track_id = spin.track_id AND s.status = 'active' AND s.line = 'skip'
+      RETURNING s.track_id
+    )
+    SELECT track_id FROM spin
+  `) as { track_id: string }[]
+  return rows.length > 0
 }
 
 export async function resetWinners(): Promise<void> {
